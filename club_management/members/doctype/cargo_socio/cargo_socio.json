@@ -42,7 +42,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Tipo de cargo",
-   "options": "Cuota Federativa\nMulta\nViaje\nOtro\nQuincena Gimnasio\nEntrenamiento por Hora Gimnasio\nEntrenamiento Personalizado Gimnasio",
+   "options": "Cuota Federativa\nMulta\nViaje\nOtro\nQuincena Gimnasio\nEntrenamiento por Hora Gimnasio\nEntrenamiento Personalizado Gimnasio\nColonia",
    "reqd": 1
   },
   {

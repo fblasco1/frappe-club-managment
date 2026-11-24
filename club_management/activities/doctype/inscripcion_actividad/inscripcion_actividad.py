@@ -38,10 +38,11 @@ class InscripcionActividad(Document):
 		)
 
 	def _validate_condicion_socio(self) -> None:
-		"""Spec gimnasio_cobro_socios_no_socios.md: grupo y actividad según categoría."""
+		"""Spec gimnasio + colonia_temporada: grupo y actividad según categoría."""
 		from club_management.members.doctype.socio.socio import CATEGORIA_NO_SOCIO
 
 		es_no_socio = frappe.db.get_value("Socio", self.socio, "categoria") == CATEGORIA_NO_SOCIO
+		es_temporada = int(frappe.db.get_value("Actividad", self.actividad, "es_temporada") or 0)
 		if es_no_socio and not frappe.db.get_value("Actividad", self.actividad, "admite_no_socios"):
 			frappe.throw(
 				_("La actividad {0} no admite practicantes No Socio.").format(self.actividad)
@@ -49,6 +50,9 @@ class InscripcionActividad(Document):
 		if not self.grupo_actividad:
 			return
 		condicion = frappe.db.get_value("Grupo Actividad", self.grupo_actividad, "condicion_socio")
+		if es_temporada:
+			self._validate_condicion_colonia(es_no_socio=es_no_socio, condicion=condicion or "")
+			return
 		if condicion == "No Socio" and not es_no_socio:
 			frappe.throw(_("El grupo {0} es solo para practicantes No Socio.").format(self.grupo_actividad))
 		if condicion == "Socio" and es_no_socio:
@@ -57,6 +61,29 @@ class InscripcionActividad(Document):
 			frappe.throw(
 				_("Un practicante No Socio solo puede inscribirse en grupos para No Socio.")
 			)
+
+	def _validate_condicion_colonia(self, *, es_no_socio: bool, condicion: str) -> None:
+		"""Spec colonia_temporada.md: Socio con ≥6 meses en grupo Socio; tarifa lista en No Socio."""
+		from club_management.activities.services.colonia_temporada import (
+			socio_tiene_antiguedad_colonia,
+		)
+
+		if es_no_socio and condicion != "No Socio":
+			frappe.throw(
+				_("Un practicante No Socio solo puede inscribirse en grupos para No Socio.")
+			)
+		if condicion == "Socio":
+			if es_no_socio:
+				frappe.throw(_("El grupo {0} es solo para socios.").format(self.grupo_actividad))
+			ref = self.fecha_inscripcion or None
+			if not socio_tiene_antiguedad_colonia(self.socio, reference_date=ref):
+				frappe.throw(
+					_(
+						"Para el arancel de socio se requieren 6 meses de antigüedad; "
+						"use el grupo No Socio (tarifa de lista)."
+					),
+					frappe.ValidationError,
+				)
 
 	def _validate_actividad_grupo_equipo(self) -> None:
 		actividad = frappe.db.get_value(

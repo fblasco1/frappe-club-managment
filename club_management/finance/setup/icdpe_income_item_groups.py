@@ -133,6 +133,7 @@ ITEM_TO_LEAF: dict[str, str] = {
 # Prefijos (orden: más específico primero)
 PREFIX_TO_LEAF: tuple[tuple[str, str], ...] = (
 	("ICDPE-CUOTA-FEDERATIVA-", LEAF_FEDERATIVAS),
+	("ICDPE-COLONIA-", LEAF_PUNTUALES),
 	("ICDPE-BASQUET-", LEAF_BASQUET),
 	("ICDPE-FUTBOL-", LEAF_FUTBOL),
 	("ICDPE-VOLEY-", LEAF_VOLEY),

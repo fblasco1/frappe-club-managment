@@ -13,6 +13,9 @@
   "usa_grupos",
   "tipo_inscripcion_portal",
   "admite_no_socios",
+  "es_temporada",
+  "fecha_inicio",
+  "fecha_fin",
   "habilitada",
   "capacidad",
   "orden",
@@ -70,6 +73,28 @@
    "fieldtype": "Check",
    "label": "Admite practicantes No Socio",
    "description": "Si est\u00e1 marcado, los practicantes de categor\u00eda No Socio pueden inscribirse."
+  },
+  {
+   "default": "0",
+   "description": "Colonia u otra actividad por edici\u00f3n: cobro por paquetes, sin cuota mensual.",
+   "fieldname": "es_temporada",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Actividad de temporada"
+  },
+  {
+   "depends_on": "eval:doc.es_temporada",
+   "fieldname": "fecha_inicio",
+   "fieldtype": "Date",
+   "label": "Inicio de temporada",
+   "mandatory_depends_on": "eval:doc.es_temporada"
+  },
+  {
+   "depends_on": "eval:doc.es_temporada",
+   "fieldname": "fecha_fin",
+   "fieldtype": "Date",
+   "label": "Fin de temporada",
+   "mandatory_depends_on": "eval:doc.es_temporada"
   },
   {
    "default": "1",

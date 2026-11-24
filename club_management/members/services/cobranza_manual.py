@@ -343,9 +343,12 @@ def build_invoice_items_for_socio(
 		for ins in frappe.get_all(
 			INSCRIPCION_DOCTYPE,
 			filters={"socio": socio_name, "estado": "Activa"},
-			pluck="name",
+			fields=["name", "actividad"],
 		):
-			item_code, monto = resolve_monto_arancel_inscripcion(ins)
+			# Colonias / actividades de temporada: cobro por paquete, no cuota mensual.
+			if int(frappe.db.get_value("Actividad", ins.actividad, "es_temporada") or 0):
+				continue
+			item_code, monto = resolve_monto_arancel_inscripcion(ins.name)
 			if item_code:
 				if beca and beca.exime_arancel:
 					continue
@@ -354,7 +357,7 @@ def build_invoice_items_for_socio(
 					rate_arancel = beca.rate_arancel(monto)
 				else:
 					rate_arancel, etiqueta = aplicar_bonificacion_recurrente(
-						socio_name, ins, monto, reference_date=ref
+						socio_name, ins.name, monto, reference_date=ref
 					)
 					if etiqueta:
 						descripcion = f"{descripcion} ({etiqueta})"

@@ -316,6 +316,11 @@ club_management_socio_desk.add_operaciones_buttons = function (frm) {
 			() => club_management_socio_desk.dialog_pase_gimnasio(frm),
 			cobranza
 		);
+		frm.add_custom_button(
+			__("Cobrar paquete colonia"),
+			() => club_management_socio_desk.dialog_paquete_colonia(frm),
+			cobranza
+		);
 	}
 	frm.add_custom_button(
 		__("Nuevo cargo extra"),
@@ -817,6 +822,156 @@ club_management_socio_desk.dialog_pase_gimnasio = function (frm) {
 				},
 			});
 			d.show();
+		},
+	});
+};
+
+club_management_socio_desk.dialog_paquete_colonia = function (frm) {
+	frappe.call({
+		method: "club_management.activities.api.colonia_temporada.list_colonias_temporada_desk",
+		callback(r_col) {
+			const colonias = r_col.message || [];
+			if (!colonias.length) {
+				frappe.msgprint(__("No hay colonias de temporada habilitadas. Créela desde el catálogo de actividades."));
+				return;
+			}
+			frappe.call({
+				method: "club_management.activities.api.colonia_temporada.catalogo_paquetes_colonia_desk",
+				callback(r_cat) {
+					const catalogo = r_cat.message || {};
+					const periodos = (catalogo.periodos || []).map((p) => p.value);
+					const labels = {};
+					(catalogo.periodos || []).forEach((p) => {
+						labels[p.value] = p.label;
+					});
+					const por_periodo = catalogo.paquetes_por_periodo || {};
+					const default_periodo = periodos[0];
+					const d = new frappe.ui.Dialog({
+						title: __("Cobrar paquete colonia"),
+						fields: [
+							{
+								fieldname: "actividad",
+								fieldtype: "Select",
+								label: __("Edición"),
+								options: colonias.map((c) => c.name).join("\n"),
+								default: colonias[0].name,
+								reqd: 1,
+							},
+							{
+								fieldname: "periodo",
+								fieldtype: "Select",
+								label: __("Período"),
+								options: periodos.join("\n"),
+								default: default_periodo,
+								reqd: 1,
+								onchange() {
+									const per = d.get_value("periodo");
+									const paquetes = por_periodo[per] || [];
+									d.set_df_property("paquete", "options", paquetes.join("\n"));
+									if (paquetes.length) {
+										d.set_value("paquete", paquetes[0]);
+									}
+									club_management_socio_desk._preview_colonia(frm, d);
+								},
+							},
+							{
+								fieldname: "paquete",
+								fieldtype: "Select",
+								label: __("Paquete"),
+								options: (por_periodo[default_periodo] || []).join("\n"),
+								default: (por_periodo[default_periodo] || [])[0],
+								reqd: 1,
+								onchange() {
+									club_management_socio_desk._preview_colonia(frm, d);
+								},
+							},
+							{
+								fieldname: "monto",
+								fieldtype: "Currency",
+								label: __("Monto"),
+								read_only: 1,
+							},
+							{
+								fieldname: "detalle",
+								fieldtype: "Small Text",
+								label: __("Detalle"),
+								read_only: 1,
+							},
+							{
+								fieldname: "registrar_pago",
+								fieldtype: "Check",
+								label: __("Registrar el pago ahora"),
+								default: 1,
+							},
+							{
+								fieldname: "mode_of_payment",
+								fieldtype: "Link",
+								label: __("Medio de pago"),
+								options: "Mode of Payment",
+								default: "Cash",
+								depends_on: "eval:doc.registrar_pago",
+								mandatory_depends_on: "eval:doc.registrar_pago",
+							},
+						],
+						primary_action_label: __("Generar"),
+						primary_action(values) {
+							frappe.call({
+								method: "club_management.activities.api.colonia_temporada.cobrar_paquete_colonia_desk",
+								args: {
+									socio: frm.doc.name,
+									actividad: values.actividad,
+									periodo: values.periodo,
+									paquete: values.paquete,
+									registrar_pago: values.registrar_pago ? 1 : 0,
+									mode_of_payment: values.mode_of_payment,
+								},
+								freeze: true,
+								callback(res) {
+									if (res.exc || !res.message) {
+										return;
+									}
+									d.hide();
+									const msg = res.message.payment_entry
+										? __("Cargo {0} facturado y cobrado.", [res.message.cargo])
+										: __("Cargo {0} facturado (pendiente de cobro).", [res.message.cargo]);
+									frappe.show_alert({
+										message: frappe.utils.escape_html(msg),
+										indicator: "green",
+									});
+									frm.reload_doc();
+								},
+							});
+						},
+					});
+					d.show();
+					club_management_socio_desk._preview_colonia(frm, d);
+				},
+			});
+		},
+	});
+};
+
+club_management_socio_desk._preview_colonia = function (frm, d) {
+	const actividad = d.get_value("actividad");
+	const periodo = d.get_value("periodo");
+	const paquete = d.get_value("paquete");
+	if (!actividad || !periodo || !paquete) {
+		return;
+	}
+	frappe.call({
+		method: "club_management.activities.api.colonia_temporada.preview_paquete_colonia_desk",
+		args: { socio: frm.doc.name, actividad, periodo, paquete },
+		callback(r) {
+			if (r.exc || !r.message) {
+				return;
+			}
+			const m = r.message;
+			d.set_value("monto", flt(m.monto));
+			let detalle = __("Tarifa de lista: {0}", [format_currency(m.monto_lista)]);
+			if (m.descuento_hermanos) {
+				detalle += " — " + __("aplica 10% hermanos");
+			}
+			d.set_value("detalle", detalle);
 		},
 	});
 };

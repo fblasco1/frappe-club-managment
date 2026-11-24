@@ -668,6 +668,9 @@
 				<button type="button" class="btn btn-primary btn-sm club-add-actividad">
 					+ ${__("Nueva actividad")}
 				</button>
+				<button type="button" class="btn btn-default btn-sm club-add-colonia-temporada">
+					+ ${__("Colonia de temporada")}
+				</button>
 			</div>
 			${this.render_admin_links()}
 		`;
@@ -1423,6 +1426,74 @@
 				</div>`;
 		},
 
+		show_nueva_colonia_temporada_dialog() {
+			const panel = this;
+			const d = new frappe.ui.Dialog({
+				title: __("Nueva colonia de temporada"),
+				fields: [
+					{
+						fieldtype: "HTML",
+						fieldname: "help",
+						options: panel.help_html(
+							__(
+								"Crea la edición completa: actividad de temporada, grupos Mañana/Tarde y Jornada Completa (Socio / No Socio) y los aranceles por paquete (día, semana, quincena, mes, temporada)."
+							)
+						),
+					},
+					{
+						fieldname: "titulo",
+						label: __("Nombre de la edición"),
+						fieldtype: "Data",
+						reqd: 1,
+						default: "Colonia de Verano 2026-2027",
+					},
+					{
+						fieldname: "fecha_inicio",
+						label: __("Inicio"),
+						fieldtype: "Date",
+						reqd: 1,
+						default: "2026-12-14",
+					},
+					{
+						fieldname: "fecha_fin",
+						label: __("Fin"),
+						fieldtype: "Date",
+						reqd: 1,
+						default: "2027-02-12",
+					},
+				],
+				primary_action_label: __("Crear colonia"),
+				primary_action(values) {
+					frappe.call({
+						method: "club_management.activities.api.colonia_temporada.create_edicion_colonia_desk",
+						args: {
+							titulo: (values.titulo || "").trim(),
+							fecha_inicio: values.fecha_inicio,
+							fecha_fin: values.fecha_fin,
+						},
+						freeze: true,
+						freeze_message: __("Creando colonia…"),
+						callback: (r) => {
+							if (r.exc || !r.message?.name) {
+								return;
+							}
+							d.hide();
+							frappe.show_alert({
+								message: __("Colonia {0} creada", [frappe.utils.escape_html(r.message.titulo)]),
+								indicator: "green",
+							});
+							panel._selected_actividad = r.message.name;
+							panel._grupo_expandido = null;
+							panel._filter = "";
+							panel.persist_state();
+							panel._after_mutation(panel.actividad_selector(r.message.name), null);
+						},
+					});
+				},
+			});
+			d.show();
+		},
+
 		show_nueva_actividad_dialog() {
 			const panel = this;
 			const d = new frappe.ui.Dialog({
@@ -1759,6 +1830,10 @@
 
 			$panel.on("click.club-actividades", ".club-add-actividad", () => {
 				panel.show_nueva_actividad_dialog();
+			});
+
+			$panel.on("click.club-actividades", ".club-add-colonia-temporada", () => {
+				panel.show_nueva_colonia_temporada_dialog();
 			});
 
 			$panel.on("click.club-actividades", ".club-add-grupo", (e) => {
