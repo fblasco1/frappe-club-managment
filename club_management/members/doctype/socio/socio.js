@@ -578,8 +578,28 @@ club_management_socio_desk.dialog_nuevo_cargo_extra = function (frm, conceptos) 
 					const tipo = d.get_value("tipo_cargo");
 					if (tipo === "Cuota Federativa") {
 						d.set_value("modo_cobro", "Recurrente");
+						const fed_codes = codes.filter((c) =>
+							String(c || "").startsWith("ICDPE-CUOTA-FEDERATIVA-")
+						);
+						const item_field = d.get_field("item");
+						if (item_field) {
+							item_field.get_query = () => ({
+								filters: {
+									name: ["in", fed_codes.length ? fed_codes : codes],
+								},
+							});
+						}
+						if (fed_codes.length && !fed_codes.includes(d.get_value("item"))) {
+							d.set_value("item", fed_codes[0]);
+						}
 					} else {
 						d.set_value("modo_cobro", "Unico");
+						const item_field = d.get_field("item");
+						if (item_field) {
+							item_field.get_query = () => ({
+								filters: { name: ["in", codes] },
+							});
+						}
 					}
 					if (!d.get_value("titulo")) {
 						d.set_value("titulo", tipo);
@@ -616,7 +636,20 @@ club_management_socio_desk.dialog_nuevo_cargo_extra = function (frm, conceptos) 
 				label: __("Concepto"),
 				options: "Item",
 				reqd: 1,
-				get_query: () => ({ filters: { name: ["in", codes] } }),
+				get_query: () => {
+					const tipo = d.get_value("tipo_cargo");
+					if (tipo === "Cuota Federativa") {
+						const fed_codes = codes.filter((c) =>
+							String(c || "").startsWith("ICDPE-CUOTA-FEDERATIVA-")
+						);
+						return {
+							filters: {
+								name: ["in", fed_codes.length ? fed_codes : codes],
+							},
+						};
+					}
+					return { filters: { name: ["in", codes] } };
+				},
 				onchange() {
 					const code = d.get_value("item");
 					const concepto = by_code[code];

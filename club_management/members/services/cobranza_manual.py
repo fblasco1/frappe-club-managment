@@ -269,20 +269,29 @@ def _cargos_extra_items_for_socio(
 			"estado": "Pendiente",
 			"fecha_desde": ["<=", hoy],
 		},
-		fields=["titulo", "item", "monto", "fecha_hasta"],
+		fields=["titulo", "tipo_cargo", "item", "monto", "fecha_hasta"],
 	)
+	from club_management.members.services.federativa_item import item_code_efectivo_cargo
+
 	items: list[dict[str, Any]] = []
 	for row in rows:
 		if row.fecha_hasta and getdate(row.fecha_hasta) < hoy:
 			continue
 		if not row.item or flt(row.monto) <= 0:
 			continue
+		titulo = row.titulo or _("Cargo extra")
+		item_code = item_code_efectivo_cargo(
+			item_code=row.item,
+			titulo=row.titulo,
+			socio=socio_name,
+			tipo_cargo=row.tipo_cargo,
+		)
 		items.append(
 			{
-				"item_code": row.item,
+				"item_code": item_code,
 				"qty": 1,
 				"rate": flt(row.monto),
-				"description": row.titulo or _("Cargo extra"),
+				"description": titulo,
 			}
 		)
 	return items

@@ -49,9 +49,20 @@ def facturar_cargo_socio(cargo_name: str) -> dict[str, Any]:
 	periodo = format_periodo_cobro(doc.fecha_desde or today())
 	titulo = (doc.titulo or "").strip() or _("Cargo extra")
 	descripcion = titulo if f"({periodo})" in titulo else _("{0} ({1})").format(titulo, periodo)
-	cost_center = resolve_cost_center_item(doc.item, company)
+	from club_management.members.services.federativa_item import item_code_efectivo_cargo
+
+	item_code = item_code_efectivo_cargo(
+		item_code=doc.item,
+		titulo=doc.titulo,
+		socio=doc.socio,
+		tipo_cargo=doc.tipo_cargo,
+	)
+	if item_code != doc.item:
+		doc.item = item_code
+		doc.db_set("item", item_code, update_modified=False)
+	cost_center = resolve_cost_center_item(item_code, company)
 	item: dict[str, Any] = {
-		"item_code": doc.item,
+		"item_code": item_code,
 		"qty": 1,
 		"rate": flt(doc.monto),
 		"description": descripcion,

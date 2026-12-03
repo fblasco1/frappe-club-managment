@@ -125,7 +125,18 @@ def prepagar_cargo_socio(
 	settings = frappe.get_single("Club Settings")
 	dia_v1 = int(settings.dia_primer_vencimiento or 10)
 	company = _default_company()
-	cost_center = resolve_cost_center_item(doc.item, company)
+	from club_management.members.services.federativa_item import item_code_efectivo_cargo
+
+	item_code = item_code_efectivo_cargo(
+		item_code=doc.item,
+		titulo=doc.titulo,
+		socio=doc.socio,
+		tipo_cargo=doc.tipo_cargo,
+	)
+	if item_code != doc.item:
+		doc.item = item_code
+		doc.db_set("item", item_code, update_modified=False)
+	cost_center = resolve_cost_center_item(item_code, company)
 
 	created: list[str] = []
 	omitidos: list[str] = []
@@ -144,7 +155,7 @@ def prepagar_cargo_socio(
 
 		posting, due = resolve_fechas_factura_mensual(ref, dia_v1)
 		item: dict[str, Any] = {
-			"item_code": doc.item,
+			"item_code": item_code,
 			"qty": 1,
 			"rate": flt(doc.monto),
 			"description": _("{0} ({1})").format(doc.titulo, periodo),

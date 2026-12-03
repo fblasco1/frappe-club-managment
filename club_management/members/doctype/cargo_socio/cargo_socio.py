@@ -23,7 +23,15 @@ class CargoSocio(Document):
 		self._validate_tipo_gimnasio()
 		self._validate_monto()
 		self._validate_item()
+		self._asegurar_item_federativa()
 		self._validate_vigencia()
+
+	def _asegurar_item_federativa(self) -> None:
+		from club_management.members.services.federativa_item import (
+			asegurar_item_federativa_en_cargo,
+		)
+
+		asegurar_item_federativa_en_cargo(self)
 
 	def _validate_tipo_gimnasio(self) -> None:
 		"""Cargos de pases/entrenamientos del gimnasio: siempre cobro único."""

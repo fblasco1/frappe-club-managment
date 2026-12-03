@@ -121,11 +121,11 @@ _CUOTA_CATEGORIA_KEYWORDS: tuple[tuple[str, str], ...] = (
 )
 
 _FED_BASQUET_MASC_RE = re.compile(
-	r"(C\.?\s*FED|CUOTA\s+FEDER)\b.*(MASC|FLEX|U9|U11|U13|U15|U17|U21|SUPERIOR)",
+	r"(C\.?\s*FED|CTO\s+FED|CUOTA\s+FEDER)\b.*(MASC|FLEX|U9|U11|U13|U15|U17|U21|SUPERIOR)",
 	re.I,
 )
 _FED_BASQUET_FEM_RE = re.compile(
-	r"(C\.?\s*FED|CUOTA\s+FEDER)\b.*(FEM|FEMENIN)",
+	r"(C\.?\s*FED|CTO\s+FED|CUOTA\s+FEDER)\b.*(FEM|FEMENIN)",
 	re.I,
 )
 _PERIODO_EN_TEXTO_RE = re.compile(r"\(\d{2}/\d{4}\)")
@@ -271,7 +271,12 @@ def _item_codes_federativa(concepto_norm: str) -> tuple[str, ...]:
 			return ("ICDPE-CUOTA-FEDERATIVA-voley",)
 	if _FED_BASQUET_FEM_RE.search(concepto_norm):
 		return ("ICDPE-CUOTA-FEDERATIVA-basquet-femenino",)
-	if _FED_BASQUET_MASC_RE.search(concepto_norm) or concepto_norm.startswith("C FED") or concepto_norm.startswith("C.FED"):
+	if (
+		_FED_BASQUET_MASC_RE.search(concepto_norm)
+		or concepto_norm.startswith("C FED")
+		or concepto_norm.startswith("C.FED")
+		or concepto_norm.startswith("CTO FED")
+	):
 		return ("ICDPE-CUOTA-FEDERATIVA-basquet-masculino",)
 	return ()
 

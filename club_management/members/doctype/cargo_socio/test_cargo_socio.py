@@ -74,14 +74,17 @@ class TestCargoSocio(MembersTestCase):
 		monto: float = 15_000,
 		fecha_desde: str = "2026-06-01",
 		fecha_hasta: str | None = None,
+		titulo: str = "Multa Test",
+		tipo_cargo: str = "Multa",
+		item: str | None = None,
 	) -> str:
 		payload: dict = {
 			"doctype": "Cargo Socio",
 			"socio": socio_name,
-			"titulo": "Cuota Federativa Test",
-			"tipo_cargo": "Cuota Federativa",
+			"titulo": titulo,
+			"tipo_cargo": tipo_cargo,
 			"modo_cobro": modo_cobro,
-			"item": self._item,
+			"item": item or self._item,
 			"monto": monto,
 			"fecha_desde": fecha_desde,
 			"estado": "Pendiente",
@@ -97,8 +100,8 @@ class TestCargoSocio(MembersTestCase):
 			{
 				"doctype": "Cargo Socio",
 				"socio": socio.name,
-				"titulo": "Cuota Federativa Test",
-				"tipo_cargo": "Cuota Federativa",
+				"titulo": "Multa Test",
+				"tipo_cargo": "Multa",
 				"modo_cobro": "Unico",
 				"item": self._item,
 				"monto": 15_000,
@@ -267,20 +270,25 @@ class TestCargoSocio(MembersTestCase):
 		self.assertTrue(any(row["name"] == result["sales_invoice"] for row in pendientes))
 
 	def test_crear_cargo_recurrente_facturar_mes_corriente(self) -> None:
-		from frappe.utils import today
+		from frappe.utils import add_months, get_last_day, getdate, today
+
+		# Vigencia con meses posteriores al corriente: al facturar solo el mes
+		# actual el cargo debe seguir Pendiente (no agotar prepago).
+		hoy = getdate(today())
+		fecha_hasta = str(get_last_day(add_months(hoy, 3)))
 
 		socio = self._socio_activo(dni="74001010", email="cargo.api.rec@example.com")
 		frappe.set_user(self._secretaria)
 		try:
 			result = crear_cargo_extra_socio(
 				socio=socio.name,
-				titulo="Federativa API",
-				tipo_cargo="Cuota Federativa",
+				titulo="Multa API recurrente",
+				tipo_cargo="Multa",
 				modo_cobro="Recurrente",
 				item=self._item,
 				monto=5_000,
 				fecha_desde="2026-01-01",
-				fecha_hasta="2026-12-31",
+				fecha_hasta=fecha_hasta,
 				facturar_mes_corriente=True,
 			)
 		finally:
@@ -292,6 +300,40 @@ class TestCargoSocio(MembersTestCase):
 		self.assertIn(self._item, item_codes_facturados_en_periodo(socio.name, periodo))
 		pendientes = list_facturas_pendientes_socio(socio.name)
 		self.assertTrue(any(row["name"] in result["sales_invoices"] for row in pendientes))
+
+	def test_federativa_remapea_cargo_varios_al_crear(self) -> None:
+		from club_management.members.services.federativa_item import (
+			ITEM_CARGO_VARIOS,
+			item_es_cuota_federativa,
+		)
+
+		fed_item = self._ensure_item("ICDPE-CUOTA-FEDERATIVA-basquet-masculino", 10_000)
+		if not frappe.db.exists("Item", ITEM_CARGO_VARIOS):
+			self._ensure_item(ITEM_CARGO_VARIOS, 6_000)
+
+		socio = self._socio_activo(dni="74001013", email="cargo.fed.remap@example.com")
+		frappe.flags.skip_cargo_auto_invoice = True
+		frappe.set_user(self._secretaria)
+		try:
+			result = crear_cargo_extra_socio(
+				socio=socio.name,
+				titulo="C FED U15/U17 MASC",
+				tipo_cargo="Cuota Federativa",
+				modo_cobro="Recurrente",
+				item=ITEM_CARGO_VARIOS,
+				monto=5_000,
+				fecha_desde="2026-01-01",
+				fecha_hasta="2026-12-31",
+				facturar_mes_corriente=False,
+			)
+		finally:
+			frappe.flags.skip_cargo_auto_invoice = False
+			frappe.set_user("Administrator")
+
+		cargo_item = frappe.db.get_value("Cargo Socio", result["cargo"], "item")
+		self.assertTrue(item_es_cuota_federativa(cargo_item))
+		self.assertEqual(cargo_item, fed_item)
+		self.assertNotEqual(cargo_item, ITEM_CARGO_VARIOS)
 
 	def test_facturar_mes_corriente_no_duplica_generar_cargo(self) -> None:
 		from frappe.utils import today

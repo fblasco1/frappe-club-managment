@@ -141,6 +141,19 @@ And al confirmar un cargo `Recurrente` se factura el mes corriente (checkbox
 
 ---
 
+## Scenario: cuota federativa no usa ICDPE-CARGO-VARIOS
+
+Given `tipo_cargo = Cuota Federativa` o un título `C FED…` / `CTO FED…` /
+  `CUOTA FEDER…`
+When se crea o factura el `Cargo Socio` (o entra en la deuda mensual)
+Then el ítem efectivo es canónico `ICDPE-CUOTA-FEDERATIVA-*`
+And **no** se emite ni persiste `ICDPE-CARGO-VARIOS` para ese concepto
+  (`ICDPE-CARGO-VARIOS` queda reservado a CTO COMP y cargos genéricos).
+
+Ver también: `reclasificar_federativa_cargo_varios.md` (corrección histórica).
+
+---
+
 ## Seguridad
 
 - El endpoint que lista conceptos (`list_conceptos_cargo_extra`) exige rol
