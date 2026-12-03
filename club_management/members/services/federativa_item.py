@@ -88,7 +88,11 @@ def asegurar_item_federativa_en_cargo(doc: Any) -> str | None:
 	"""
 	tipo = (getattr(doc, "tipo_cargo", None) or "").strip()
 	titulo = (getattr(doc, "titulo", None) or "").strip()
-	es_fed = tipo == "Cuota Federativa" or titulo_es_cuota_federativa(titulo)
+	# Título manda: CTO COMP u otro no-FED no se remapea aunque tipo diga Federativa.
+	if titulo:
+		es_fed = titulo_es_cuota_federativa(titulo)
+	else:
+		es_fed = tipo == "Cuota Federativa"
 	if not es_fed:
 		return None
 
@@ -121,14 +125,17 @@ def item_code_efectivo_cargo(
 ) -> str:
 	"""Ítem a usar al facturar / armar deuda: remapea FED-as-VARIOS."""
 	code = (item_code or "").strip()
-	es_fed = (tipo_cargo or "").strip() == "Cuota Federativa" or titulo_es_cuota_federativa(
-		titulo
-	)
+	titulo_s = (titulo or "").strip()
+	tipo = (tipo_cargo or "").strip()
+	if titulo_s:
+		es_fed = titulo_es_cuota_federativa(titulo_s)
+	else:
+		es_fed = tipo == "Cuota Federativa"
 	if not es_fed:
 		return code
 	if item_es_cuota_federativa(code):
 		return code
-	resolved = resolve_item_federativa_desde_titulo(titulo, socio=socio)
+	resolved = resolve_item_federativa_desde_titulo(titulo_s or tipo, socio=socio)
 	if resolved:
 		return resolved
 	if not code or code == ITEM_CARGO_VARIOS:
@@ -136,7 +143,7 @@ def item_code_efectivo_cargo(
 			_(
 				"No se pudo resolver ítem federativa para «{0}»; "
 				"use ICDPE-CUOTA-FEDERATIVA-*."
-			).format(titulo or ""),
+			).format(titulo_s or tipo),
 			frappe.ValidationError,
 		)
 	return code

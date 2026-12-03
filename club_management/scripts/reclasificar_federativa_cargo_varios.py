@@ -96,14 +96,13 @@ def inventariar_cargos_federativa_como_varios() -> list[dict[str, Any]]:
 	)
 	out: list[dict[str, Any]] = []
 	for row in rows:
-		tipo = (row.tipo_cargo or "").strip()
 		titulo = (row.titulo or "").strip()
-		if tipo != "Cuota Federativa" and not titulo_es_cuota_federativa(titulo):
+		# Solo títulos FED reales (excluye CTO COMP mal tipados como Federativa).
+		if not titulo_es_cuota_federativa(titulo):
 			continue
-		target = resolve_item_federativa_desde_titulo(
-			titulo or tipo,
-			socio=row.socio,
-		)
+		target = resolve_item_federativa_desde_titulo(titulo, socio=row.socio)
+		if not target:
+			continue
 		out.append({**dict(row), "target_item": target})
 	return out
 
