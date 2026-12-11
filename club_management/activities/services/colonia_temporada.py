@@ -146,13 +146,21 @@ def crear_edicion_colonia(
 	)
 
 
-def socio_tiene_antiguedad_colonia(socio_name: str, *, reference_date: str | None = None) -> bool:
-	"""True si `fecha_alta` + 6 meses ≤ fecha de referencia."""
+def socio_tiene_antiguedad_colonia(
+	socio_name: str,
+	*,
+	reference_date: str | None = None,
+	meses: int = MESES_ANTIGUEDAD_SOCIO,
+) -> bool:
+	"""True si `fecha_alta` + `meses` ≤ fecha de referencia (si `meses <= 0`, siempre True)."""
+	meses_req = int(meses or 0)
+	if meses_req <= 0:
+		return True
 	fecha_alta = frappe.db.get_value("Socio", socio_name, "fecha_alta")
 	if not fecha_alta:
 		return False
 	ref = getdate(reference_date or today())
-	return add_months(getdate(fecha_alta), MESES_ANTIGUEDAD_SOCIO) <= ref
+	return add_months(getdate(fecha_alta), meses_req) <= ref
 
 
 def parse_turno_condicion_grupo(grupo_titulo: str) -> tuple[str, str]:

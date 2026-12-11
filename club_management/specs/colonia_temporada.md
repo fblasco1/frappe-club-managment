@@ -44,10 +44,12 @@ Cuatro `Grupo Actividad` por edición; `item` vacío (el cobro es por paquete):
 
 Reglas de inscripción (además de `Inscripcion Actividad` actuales):
 
-- Grupo `Socio`: categoría ≠ `No Socio` **y** antigüedad ≥ **6 meses** desde
-  `Socio.fecha_alta` (a la fecha de inscripción).
-- Socio con menos de 6 meses o practicante `No Socio` → solo grupos `No Socio`
-  (tarifa de lista del PDF).
+- Practicante `No Socio`: solo grupos `No Socio` (tarifa de lista del PDF).
+- Regla de antigüedad para grupo `Socio`: configurable desde `Actividad`
+  (`meses_antiguedad_socio` y `antiguedad_socio_estricta`, ver
+  `actividad_regla_antiguedad.md`). Por defecto es flexible (Secretaría decide
+  al inscribir); si Secretaría activa bloqueo estricto con N meses (p. ej. 6),
+  un socio con menos antigüedad solo puede inscribirse en grupos `No Socio`.
 
 ### Paquetes y períodos (Verano 2026-2027)
 

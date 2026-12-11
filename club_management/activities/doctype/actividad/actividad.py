@@ -11,6 +11,17 @@ from frappe.utils import getdate
 class Actividad(Document):
 	def validate(self) -> None:
 		self._validate_temporada()
+		self._validate_regla_antiguedad()
+
+	def _validate_regla_antiguedad(self) -> None:
+		meses = int(self.meses_antiguedad_socio or 0)
+		if meses < 0:
+			frappe.throw(
+				_("La antigüedad mínima de socio (meses) no puede ser negativa."),
+				frappe.ValidationError,
+			)
+		if meses == 0:
+			self.antiguedad_socio_estricta = 0
 
 	def _validate_temporada(self) -> None:
 		if not int(self.es_temporada or 0):

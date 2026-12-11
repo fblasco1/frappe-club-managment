@@ -122,6 +122,12 @@ class TestColoniaTemporada(MembersTestCase):
 		self.assertEqual(ins.estado, "Activa")
 
 	def test_socio_sin_antiguedad_rechazado_en_socio_ok_en_no_socio(self) -> None:
+		frappe.db.set_value(
+			"Actividad",
+			EDICION_TITULO,
+			{"meses_antiguedad_socio": 6, "antiguedad_socio_estricta": 1},
+			update_modified=False,
+		)
 		socio = insert_socio(
 			dni="88001003",
 			email="col.nuevo@example.com",

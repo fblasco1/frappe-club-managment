@@ -13,6 +13,8 @@
   "usa_grupos",
   "tipo_inscripcion_portal",
   "admite_no_socios",
+  "meses_antiguedad_socio",
+  "antiguedad_socio_estricta",
   "es_temporada",
   "fecha_inicio",
   "fecha_fin",
@@ -73,6 +75,21 @@
    "fieldtype": "Check",
    "label": "Admite practicantes No Socio",
    "description": "Si est\u00e1 marcado, los practicantes de categor\u00eda No Socio pueden inscribirse."
+  },
+  {
+   "default": "0",
+   "fieldname": "meses_antiguedad_socio",
+   "fieldtype": "Int",
+   "label": "Antig\u00fcedad m\u00ednima de socio (meses)",
+   "description": "0 = sin restricci\u00f3n (Secretar\u00eda decide). Si es mayor a 0, eval\u00faa la antig\u00fcedad desde Socio.fecha_alta al inscribir."
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.meses_antiguedad_socio > 0",
+   "fieldname": "antiguedad_socio_estricta",
+   "fieldtype": "Check",
+   "label": "Bloquear inscripci\u00f3n si no cumple antig\u00fcedad",
+   "description": "Si est\u00e1 desmarcado, Secretar\u00eda decide al inscribir (solo muestra un aviso). Si est\u00e1 marcado, impide guardar la inscripci\u00f3n."
   },
   {
    "default": "0",
