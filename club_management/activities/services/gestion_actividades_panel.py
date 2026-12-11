@@ -274,7 +274,16 @@ def set_cuota_complementaria(
 		frappe.throw(frappe._("El monto de cuota complementaria no puede ser negativo."))
 	values: dict[str, Any] = {"monto_cuota_complementaria": monto_value}
 	if titulo is not None:
-		values["titulo_cuota_complementaria"] = (titulo or "").strip()
+		titulo_clean = (titulo or "").strip()
+		if titulo_clean:
+			from club_management.scripts.informe_concepto_cobranza import (
+				canonicalizar_titulo_cuota_complementaria,
+				es_cuota_complementaria,
+			)
+
+			if es_cuota_complementaria(titulo_clean):
+				titulo_clean = canonicalizar_titulo_cuota_complementaria(titulo_clean)
+		values["titulo_cuota_complementaria"] = titulo_clean
 	frappe.db.set_value(doctype, name, values, update_modified=True)
 	titulo_actual = (
 		values.get("titulo_cuota_complementaria")

@@ -3,7 +3,16 @@
 <head>
 	<meta charset="utf-8" />
 	<style>
-		body { font-family: DejaVu Sans, Arial, sans-serif; font-size: 11px; color: #111; }
+		.print-format {
+			orientation: Landscape;
+			page-size: A4;
+			margin-top: 10mm;
+			margin-bottom: 10mm;
+			margin-left: 10mm;
+			margin-right: 10mm;
+		}
+		@page { size: A4 landscape; }
+		body { font-family: DejaVu Sans, Arial, sans-serif; font-size: 10px; color: #111; }
 		h1 { font-size: 16px; margin: 0 0 4px 0; }
 		h2 { font-size: 13px; margin: 18px 0 8px 0; border-bottom: 1px solid #333; padding-bottom: 3px; }
 		.meta { color: #444; margin-bottom: 12px; }
@@ -11,10 +20,20 @@
 		.kpis td { border: 1px solid #ccc; padding: 8px; width: 25%; vertical-align: top; }
 		.kpis .label { font-size: 10px; text-transform: uppercase; color: #555; }
 		.kpis .value { font-size: 15px; font-weight: bold; margin-top: 4px; }
-		table.data { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
-		table.data th, table.data td { border: 1px solid #ccc; padding: 4px 6px; text-align: left; }
-		table.data th { background: #f0f0f0; font-size: 10px; }
-		table.data td.num, table.data th.num { text-align: right; }
+		table.data { width: 100%; border-collapse: collapse; margin-bottom: 12px; table-layout: fixed; }
+		table.data th, table.data td { border: 1px solid #ccc; padding: 3px 4px; text-align: left; word-wrap: break-word; overflow-wrap: anywhere; }
+		table.data th { background: #f0f0f0; font-size: 9px; }
+		table.data td.num, table.data th.num { text-align: right; white-space: nowrap; }
+		table.detalle { font-size: 9px; }
+		table.detalle col.c-nro { width: 4%; }
+		table.detalle col.c-concepto { width: 20%; }
+		table.detalle col.c-fecha { width: 9%; }
+		table.detalle col.c-socio-nro { width: 8%; }
+		table.detalle col.c-socio { width: 18%; }
+		table.detalle col.c-periodo { width: 8%; }
+		table.detalle col.c-medio { width: 11%; }
+		table.detalle col.c-monto { width: 10%; }
+		table.detalle col.c-comp { width: 12%; }
 		.two-col { width: 100%; }
 		.two-col td { width: 50%; vertical-align: top; padding-right: 8px; }
 		.firmas { margin-top: 16px; }
@@ -122,7 +141,18 @@
 
 	<h2>{{ _("Detalle de cobranzas") }}</h2>
 	<p class="muted">{{ fecha_desde_txt }}{% if fecha_desde_txt != fecha_hasta_txt %} — {{ fecha_hasta_txt }}{% endif %} · {{ operaciones }} {{ _("cobranzas") }}</p>
-	<table class="data">
+	<table class="data detalle">
+		<colgroup>
+			<col class="c-nro" />
+			<col class="c-concepto" />
+			<col class="c-fecha" />
+			<col class="c-socio-nro" />
+			<col class="c-socio" />
+			<col class="c-periodo" />
+			<col class="c-medio" />
+			<col class="c-monto" />
+			<col class="c-comp" />
+		</colgroup>
 		<thead>
 			<tr>
 				<th>#</th>

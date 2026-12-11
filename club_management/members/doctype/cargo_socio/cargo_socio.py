@@ -20,11 +20,26 @@ class CargoSocio(Document):
 	def validate(self) -> None:
 		if self.is_new() and not self.estado:
 			self.estado = "Pendiente"
+		self._normalizar_titulo()
 		self._validate_tipo_gimnasio()
 		self._validate_monto()
 		self._validate_item()
 		self._asegurar_item_federativa()
 		self._validate_vigencia()
+
+	def _normalizar_titulo(self) -> None:
+		titulo = (self.titulo or "").strip()
+		if not titulo:
+			return
+		from club_management.scripts.informe_concepto_cobranza import (
+			canonicalizar_titulo_cuota_complementaria,
+			es_cuota_complementaria,
+		)
+
+		if es_cuota_complementaria(titulo):
+			self.titulo = canonicalizar_titulo_cuota_complementaria(titulo)
+		else:
+			self.titulo = titulo
 
 	def _asegurar_item_federativa(self) -> None:
 		from club_management.members.services.federativa_item import (

@@ -6,7 +6,9 @@ Spec: `club_management/specs/informe_rendicion_cobranza_secretaria.md` (fase 4)
 from __future__ import annotations
 
 from io import BytesIO
+from pathlib import Path
 from unittest import TestCase
+from unittest.mock import patch
 
 import frappe
 from frappe.utils import flt
@@ -159,6 +161,54 @@ class TestRecaudacionExportBuilders(TestCase):
 		self.assertIn("Cuota Social Menor", html)
 		self.assertIn("ACC-PAY-2026-01984", html)
 		self.assertIn("Detalle", html)
+		self.assertIn("orientation: Landscape", html)
+		self.assertIn("c-monto", html)
+
+	def test_filters_conservan_actividades_elegidas(self) -> None:
+		parsed = filters_for_export(
+			{
+				"fecha_desde": "2026-09-01",
+				"fecha_hasta": "2026-09-30",
+				"actividades": ["Básquet", {"value": "Vóley"}, "Básquet"],
+			}
+		)
+		self.assertEqual(parsed["actividades"], ["Básquet", "Vóley"])
+		desde_json = filters_for_export(
+			'{"fecha_desde":"2026-09-01","fecha_hasta":"2026-09-30","actividades":["Básquet"]}'
+		)
+		self.assertEqual(desde_json["actividades"], ["Básquet"])
+
+	def test_pdf_html_menciona_actividades_filtradas(self) -> None:
+		informe = _sample_informe()
+		informe["actividades"] = ["Básquet"]
+		html = build_rendicion_pdf_html(informe)
+		self.assertIn("Actividades: Básquet", html)
+
+	def test_pdf_se_genera_en_hoja_horizontal(self) -> None:
+		captured: dict = {}
+
+		def fake_get_pdf(html, options=None, output=None):
+			captured["options"] = options or {}
+			captured["html"] = html
+			return b"%PDF-1.4"
+
+		with patch("frappe.utils.pdf.get_pdf", fake_get_pdf):
+			from club_management.members.services.recaudacion_por_concepto_export import (
+				build_rendicion_pdf_bytes,
+			)
+
+			content = build_rendicion_pdf_bytes(_sample_informe())
+
+		self.assertTrue(content.startswith(b"%PDF"))
+		self.assertEqual(captured["options"].get("orientation"), "Landscape")
+		self.assertEqual(captured["options"].get("page-size"), "A4")
+
+	def test_informe_por_fechas_ofrece_filtro_actividades(self) -> None:
+		js = (
+			Path(__file__).resolve().parents[1] / "report" / "cobranza_por_fechas" / "cobranza_por_fechas.js"
+		).read_text(encoding="utf-8")
+		self.assertIn('fieldname: "actividades"', js)
+		self.assertIn("MultiSelectList", js)
 
 
 class TestRecaudacionExportApi(MembersTestCase):

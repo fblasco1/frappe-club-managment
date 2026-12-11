@@ -445,6 +445,90 @@ def _linea_entra_en_vista(vista: str, linea_vista: str) -> bool:
 	return linea_vista == vista_norm
 
 
+def _actividades_disponibles() -> list[str]:
+	if not frappe.db.table_exists("Actividad"):
+		return []
+	return frappe.get_all("Actividad", pluck="name", order_by="name asc")
+
+
+def _normalizar_filtro_actividad(
+	actividad: str | None,
+	actividad_modo: str | None,
+) -> tuple[str, str]:
+	act = (actividad or "").strip()
+	modo = (actividad_modo or "solo").strip().lower()
+	if modo not in ("solo", "excluir"):
+		modo = "solo"
+	return act, modo
+
+
+def _parse_bool_flag(raw: Any, *, default: bool = True) -> bool:
+	if raw is None or raw == "":
+		return default
+	if isinstance(raw, bool):
+		return raw
+	if isinstance(raw, (int, float)):
+		return bool(raw)
+	text = str(raw).strip().lower()
+	if text in ("0", "false", "no", "off"):
+		return False
+	if text in ("1", "true", "yes", "si", "on"):
+		return True
+	return default
+
+
+def _parse_actividades_seleccion(raw: Any) -> list[str] | None:
+	"""None si no se envió filtro múltiple; lista (incluso vacía) si se envió."""
+	if raw is None:
+		return None
+	if isinstance(raw, str):
+		text = raw.strip()
+		if not text:
+			return None
+		if text.startswith("["):
+			try:
+				parsed = frappe.parse_json(text)
+			except Exception:
+				return []
+			if isinstance(parsed, list):
+				return [str(v).strip() for v in parsed if str(v or "").strip()]
+			return []
+		return [part.strip() for part in text.split(",") if part.strip()]
+	if isinstance(raw, (list, tuple, set)):
+		return [str(v).strip() for v in raw if str(v or "").strip()]
+	return None
+
+
+def _linea_pasa_actividad(
+	item_code: str,
+	etiqueta: str,
+	description: str | None,
+	*,
+	actividad_filtro: str,
+	actividad_modo: str,
+	actividades_filtro: set[str] | None = None,
+	incluir_sin_actividad: bool = True,
+	catalogo: dict[str, Any],
+	arancel_map: dict[str, str],
+) -> bool:
+	if actividades_filtro is None and not actividad_filtro:
+		return True
+	from club_management.members.services.recaudacion_por_concepto import _actividad_de_linea
+
+	act = (
+		arancel_map.get(item_code)
+		or _actividad_de_linea(item_code, etiqueta, catalogo)
+		or (_actividad_de_linea(item_code, description or "", catalogo) if description else None)
+	)
+	if actividades_filtro is not None:
+		if not act:
+			return incluir_sin_actividad
+		return act in actividades_filtro
+	if actividad_modo == "excluir":
+		return act != actividad_filtro
+	return act == actividad_filtro
+
+
 def _pagos_payment_entry_por_factura(invoice_names: list[str]) -> list[dict[str, Any]]:
 	"""Imputaciones de Payment Entry enviados a facturas (no incluye notas de crédito ni asientos)."""
 	if not invoice_names:
@@ -483,13 +567,22 @@ def get_recaudacion_tendencia_payload(
 	*,
 	reference_date: str | date | None = None,
 	vista: str = "total",
+	actividad: str | None = None,
+	actividad_modo: str = "solo",
+	actividades: str | list[str] | None = None,
+	incluir_sin_actividad: int | bool | str | None = None,
 ) -> dict[str, Any]:
-	"""Serie diaria acumulada deuda vs recaudado, filtrable por vista (como cobrabilidad)."""
+	"""Serie diaria acumulada deuda vs recaudado, filtrable por vista y actividades."""
 	ref = getdate(reference_date or today())
 	first = get_first_day(ref)
 	last = get_last_day(ref)
 	periodo = format_periodo_cobro(ref)
 	vista_norm = (vista or "total").strip().lower() or "total"
+	act_filtro, act_modo = _normalizar_filtro_actividad(actividad, actividad_modo)
+	actividades_list = _parse_actividades_seleccion(actividades)
+	actividades_set = set(actividades_list) if actividades_list is not None else None
+	inc_sin_act = _parse_bool_flag(incluir_sin_actividad, default=True)
+	hay_filtro_actividad = bool(act_filtro) or actividades_set is not None
 	vistas = [{"value": value, "label": label} for value, label in COBRABILIDAD_VISTAS]
 	dias: list[dict[str, Any]] = [
 		{"dia": day, "label": str(day), "emitido_dia": 0.0, "recaudado_dia": 0.0}
@@ -503,6 +596,11 @@ def get_recaudacion_tendencia_payload(
 		"disponible": False,
 		"vista": vista_norm,
 		"vistas": vistas,
+		"actividad": act_filtro,
+		"actividad_modo": act_modo,
+		"actividades": actividades_list,
+		"incluir_sin_actividad": inc_sin_act,
+		"actividades_disponibles": _actividades_disponibles(),
 		"hasta_dia": _tendencia_hasta_dia(first, last),
 	}
 	if not erpnext_cobranza_disponible():
@@ -516,6 +614,9 @@ def get_recaudacion_tendencia_payload(
 	settings = get_club_settings()
 	cuota_items = _cuota_item_codes(settings)
 	arancel_map = _arancel_item_actividad_map()
+	from club_management.members.services.recaudacion_por_concepto import _catalogo_actividades
+
+	catalogo_actividades = _catalogo_actividades() if hay_filtro_actividad else {}
 	emit_day = int(settings.dia_generacion_deuda or 1)
 	invoices = frappe.get_all(
 		SALES_INVOICE_DOCTYPE,
@@ -539,6 +640,38 @@ def get_recaudacion_tendencia_payload(
 	lines_by_parent = _invoice_lines_by_parent([row.name for row in invoices])
 	invoice_by_name = {row.name: row for row in invoices}
 
+	def _line_matches(line: dict[str, Any], categoria_socio: str | None) -> bool:
+		item_code = line.get("item_code") or ""
+		description = line.get("description")
+		linea_vista = _clasificar_linea_vista(
+			item_code,
+			description,
+			cuota_items=cuota_items,
+			arancel_map=arancel_map,
+			categoria_socio=categoria_socio,
+		)
+		if not _linea_entra_en_vista(vista_norm, linea_vista):
+			return False
+		if hay_filtro_actividad:
+			etiqueta = etiqueta_concepto_informe_desde_linea_si(
+				item_code,
+				description,
+				categoria_socio=categoria_socio,
+			)
+			if not _linea_pasa_actividad(
+				item_code,
+				etiqueta,
+				description,
+				actividad_filtro=act_filtro,
+				actividad_modo=act_modo,
+				actividades_filtro=actividades_set,
+				incluir_sin_actividad=inc_sin_act,
+				catalogo=catalogo_actividades,
+				arancel_map=arancel_map,
+			):
+				return False
+		return True
+
 	for invoice in invoices:
 		day = _dia_en_mes_periodo(
 			invoice.posting_date,
@@ -550,15 +683,7 @@ def get_recaudacion_tendencia_payload(
 			continue
 		categoria_socio = socio_categorias.get(invoice.get(campo_socio))
 		for line in lines_by_parent.get(invoice.name, []):
-			item_code = line.get("item_code") or ""
-			linea_vista = _clasificar_linea_vista(
-				item_code,
-				line.get("description"),
-				cuota_items=cuota_items,
-				arancel_map=arancel_map,
-				categoria_socio=categoria_socio,
-			)
-			if not _linea_entra_en_vista(vista_norm, linea_vista):
+			if not _line_matches(line, categoria_socio):
 				continue
 			by_day[day]["emitido_dia"] += flt(line.get("amount"))
 
@@ -573,16 +698,7 @@ def get_recaudacion_tendencia_payload(
 		relevant_total = sum(
 			flt(line.get("amount"))
 			for line in lines_by_parent.get(invoice.name, [])
-			if _linea_entra_en_vista(
-				vista_norm,
-				_clasificar_linea_vista(
-					line.get("item_code") or "",
-					line.get("description"),
-					cuota_items=cuota_items,
-					arancel_map=arancel_map,
-					categoria_socio=categoria_socio,
-				),
-			)
+			if _line_matches(line, categoria_socio)
 		)
 		if relevant_total <= 0:
 			continue
@@ -793,7 +909,12 @@ def _cobrabilidad_vistas_payload() -> list[dict[str, str]]:
 	return [{"value": value, "label": label} for value, label in COBRABILIDAD_VISTAS]
 
 
-def _empty_recaudacion_payload(periodo: str) -> dict[str, Any]:
+def _empty_recaudacion_payload(
+	periodo: str,
+	*,
+	actividad: str = "",
+	actividad_modo: str = "solo",
+) -> dict[str, Any]:
 	empty_kpi = _kpi_slice_payload(emitido=0.0, recaudado=0.0)
 	return {
 		"periodo": periodo,
@@ -804,15 +925,32 @@ def _empty_recaudacion_payload(periodo: str) -> dict[str, Any]:
 		"federativa": {**empty_kpi, "por_concepto": []},
 		"otros": {**empty_kpi, "por_concepto": []},
 		"cobrabilidad_vistas": _cobrabilidad_vistas_payload(),
+		"actividad": actividad,
+		"actividad_modo": actividad_modo,
+		"actividades_disponibles": _actividades_disponibles(),
 		"disponible": False,
 	}
 
 
-def get_recaudacion_mes_payload(*, reference_date: str | date | None = None) -> dict[str, Any]:
+def get_recaudacion_mes_payload(
+	*,
+	reference_date: str | date | None = None,
+	actividad: str | None = None,
+	actividad_modo: str = "solo",
+	actividades: str | list[str] | None = None,
+	incluir_sin_actividad: int | bool | str | None = None,
+) -> dict[str, Any]:
 	"""Recaudación del período MM/YYYY con desglose para la card de cobrabilidad."""
 	ref = getdate(reference_date or today())
 	periodo = format_periodo_cobro(ref)
-	empty = _empty_recaudacion_payload(periodo)
+	act_filtro, act_modo = _normalizar_filtro_actividad(actividad, actividad_modo)
+	actividades_list = _parse_actividades_seleccion(actividades)
+	actividades_set = set(actividades_list) if actividades_list is not None else None
+	inc_sin_act = _parse_bool_flag(incluir_sin_actividad, default=True)
+	hay_filtro_actividad = bool(act_filtro) or actividades_set is not None
+	empty = _empty_recaudacion_payload(periodo, actividad=act_filtro, actividad_modo=act_modo)
+	empty["actividades"] = actividades_list
+	empty["incluir_sin_actividad"] = inc_sin_act
 	if not erpnext_cobranza_disponible():
 		return empty
 
@@ -824,6 +962,9 @@ def get_recaudacion_mes_payload(*, reference_date: str | date | None = None) -> 
 	settings = get_club_settings()
 	cuota_items = _cuota_item_codes(settings)
 	arancel_map = _arancel_item_actividad_map()
+	from club_management.members.services.recaudacion_por_concepto import _catalogo_actividades
+
+	catalogo_actividades = _catalogo_actividades() if hay_filtro_actividad else {}
 
 	invoice_fields = ["name", "grand_total", campo_socio]
 	invoices = frappe.get_all(
@@ -883,6 +1024,18 @@ def get_recaudacion_mes_payload(*, reference_date: str | date | None = None) -> 
 				line.description,
 				categoria_socio=categoria_socio,
 			)
+			if hay_filtro_actividad and not _linea_pasa_actividad(
+				item_code,
+				etiqueta,
+				line.description,
+				actividad_filtro=act_filtro,
+				actividad_modo=act_modo,
+				actividades_filtro=actividades_set,
+				incluir_sin_actividad=inc_sin_act,
+				catalogo=catalogo_actividades,
+				arancel_map=arancel_map,
+			):
+				continue
 			tipo = agrupacion_tipo_concepto(etiqueta)
 			actividad_arancel = arancel_map.get(item_code)
 			es_arancel = bool(actividad_arancel) or tipo == "Arancel"
@@ -906,10 +1059,10 @@ def get_recaudacion_mes_payload(*, reference_date: str | date | None = None) -> 
 			if es_arancel:
 				arancel_emitido += amount
 				arancel_recaudado += paid
-				actividad = actividad_arancel or etiqueta
+				actividad_label = actividad_arancel or etiqueta
 				_accumulate_totals(
 					actividad_buckets,
-					actividad,
+					actividad_label,
 					emitido=amount,
 					recaudado=paid,
 				)
@@ -947,6 +1100,11 @@ def get_recaudacion_mes_payload(*, reference_date: str | date | None = None) -> 
 	return {
 		"periodo": periodo,
 		"disponible": True,
+		"actividad": act_filtro,
+		"actividad_modo": act_modo,
+		"actividades": actividades_list,
+		"incluir_sin_actividad": inc_sin_act,
+		"actividades_disponibles": _actividades_disponibles(),
 		"total": _kpi_slice_payload(emitido=total_emitido, recaudado=total_recaudado),
 		"cuotas_sociales": {
 			**_kpi_slice_payload(emitido=cuota_emitido, recaudado=cuota_recaudado),
@@ -972,17 +1130,31 @@ def get_recaudacion_mes_payload(*, reference_date: str | date | None = None) -> 
 	}
 
 
-def get_cobranza_panel_links(*, reference_date: str | date | None = None) -> dict[str, Any]:
+def get_cobranza_panel_links(
+	*,
+	reference_date: str | date | None = None,
+	actividad: str | None = None,
+	actividad_modo: str = "solo",
+	actividades: str | list[str] | None = None,
+	incluir_sin_actividad: int | bool | str | None = None,
+) -> dict[str, Any]:
 	"""Enlaces Desk para la card de cobrabilidad (spec informe_rendicion fase 3)."""
 	ref = getdate(reference_date or today())
 	first = get_first_day(ref)
 	last = get_last_day(ref)
 	periodo = format_periodo_cobro(ref)
-	base_filters = {
+	act_filtro, act_modo = _normalizar_filtro_actividad(actividad, actividad_modo)
+	actividades_list = _parse_actividades_seleccion(actividades)
+	inc_sin_act = _parse_bool_flag(incluir_sin_actividad, default=True)
+	base_filters: dict[str, Any] = {
 		"fecha_desde": str(first),
 		"fecha_hasta": str(last),
 		"periodo_cobro": periodo,
 	}
+	if actividades_list is not None and not inc_sin_act and actividades_list:
+		base_filters["actividades"] = actividades_list
+	elif act_filtro and act_modo == "solo":
+		base_filters["actividades"] = [act_filtro]
 
 	def _report_link(**extra: Any) -> dict[str, Any]:
 		return {
@@ -1008,13 +1180,32 @@ def get_cobranza_panel_links(*, reference_date: str | date | None = None) -> dic
 	}
 
 
-def get_cobrabilidad_payload(*, reference_date: str | date | None = None) -> dict[str, Any]:
-	"""Card de cobrabilidad recalculada para el mes de `reference_date`."""
+def get_cobrabilidad_payload(
+	*,
+	reference_date: str | date | None = None,
+	actividad: str | None = None,
+	actividad_modo: str = "solo",
+	actividades: str | list[str] | None = None,
+	incluir_sin_actividad: int | bool | str | None = None,
+) -> dict[str, Any]:
+	"""Card de cobrabilidad recalculada para el mes de `reference_date` y filtro de actividades."""
 	ref = getdate(reference_date or today())
 	return {
 		"periodo": format_periodo_cobro(ref),
-		"recaudacion": get_recaudacion_mes_payload(reference_date=ref),
-		"cobranza": get_cobranza_panel_links(reference_date=ref),
+		"recaudacion": get_recaudacion_mes_payload(
+			reference_date=ref,
+			actividad=actividad,
+			actividad_modo=actividad_modo,
+			actividades=actividades,
+			incluir_sin_actividad=incluir_sin_actividad,
+		),
+		"cobranza": get_cobranza_panel_links(
+			reference_date=ref,
+			actividad=actividad,
+			actividad_modo=actividad_modo,
+			actividades=actividades,
+			incluir_sin_actividad=incluir_sin_actividad,
+		),
 	}
 
 

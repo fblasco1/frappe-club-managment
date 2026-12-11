@@ -73,20 +73,40 @@ def get_panel_lists(
 def get_tendencia_recaudacion(
 	tendencia_reference_date: str | None = None,
 	vista: str | None = None,
+	actividad: str | None = None,
+	actividad_modo: str | None = None,
+	actividades: str | list[str] | None = None,
+	incluir_sin_actividad: int | bool | str | None = None,
 ) -> dict[str, Any]:
 	"""Serie diaria de recaudación para el gráfico (sin recargar todo el panel)."""
 	_ensure_secretaria_panel_access()
 	return get_recaudacion_tendencia_payload(
 		reference_date=tendencia_reference_date,
 		vista=vista or "total",
+		actividad=actividad,
+		actividad_modo=actividad_modo or "solo",
+		actividades=actividades,
+		incluir_sin_actividad=incluir_sin_actividad,
 	)
 
 
 @frappe.whitelist()
-def get_cobrabilidad(cobrabilidad_reference_date: str | None = None) -> dict[str, Any]:
+def get_cobrabilidad(
+	cobrabilidad_reference_date: str | None = None,
+	actividad: str | None = None,
+	actividad_modo: str | None = None,
+	actividades: str | list[str] | None = None,
+	incluir_sin_actividad: int | bool | str | None = None,
+) -> dict[str, Any]:
 	"""Tasa de cobrabilidad de un período (sin recargar todo el panel)."""
 	_ensure_secretaria_panel_access()
-	return get_cobrabilidad_payload(reference_date=cobrabilidad_reference_date)
+	return get_cobrabilidad_payload(
+		reference_date=cobrabilidad_reference_date,
+		actividad=actividad,
+		actividad_modo=actividad_modo or "solo",
+		actividades=actividades,
+		incluir_sin_actividad=incluir_sin_actividad,
+	)
 
 
 @frappe.whitelist()

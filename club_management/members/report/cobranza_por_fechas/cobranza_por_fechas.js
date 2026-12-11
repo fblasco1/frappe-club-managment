@@ -51,7 +51,36 @@ frappe.query_reports["Cobranza por fechas"] = {
 			fieldtype: "Link",
 			options: "Mode of Payment",
 		},
+		{
+			fieldname: "actividades",
+			label: __("Actividades"),
+			fieldtype: "MultiSelectList",
+			options: "Actividad",
+			get_data(txt) {
+				return frappe.db.get_link_options("Actividad", txt);
+			},
+		},
+		{
+			fieldname: "grupos",
+			label: __("Grupos"),
+			fieldtype: "MultiSelectList",
+			options: "Grupo Actividad",
+			get_data(txt) {
+				const actividades = frappe.query_report.get_filter_value("actividades") || [];
+				const filters = actividades.length ? { actividad: ["in", actividades] } : {};
+				return frappe.db.get_link_options("Grupo Actividad", txt, filters);
+			},
+		},
 	],
+	tree: true,
+	initial_depth: 0,
+	formatter(value, row, column, data, default_formatter) {
+		const formatted = default_formatter(value, row, column, data);
+		if (data && (data.is_total_group || data.is_total_header)) {
+			return `<strong>${formatted}</strong>`;
+		}
+		return formatted;
+	},
 	onload(report) {
 		report.page.add_inner_button(__("Exportar Excel"), () => {
 			export_cobranza_por_fechas(report, "Excel");

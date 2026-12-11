@@ -126,6 +126,7 @@ Los informes nuevos **reconstruyen la etiqueta de concepto del informe** a parti
 | `agrupacion` | Select | `Concepto informe` · `Actividad` · `Tipo (Cuota / Arancel / CTO COMP / Otro)` |
 | `solo_cuotas_sociales` | Check | Off |
 | `medio_pago` | Link Mode of Payment | Opcional |
+| `actividades` | MultiSelectList `Actividad` | Vacío = todas. Si hay selección, el informe y la exportación (Excel/PDF) incluyen solo líneas de esas actividades (arancel del ítem de actividad/grupo/equipo, o concepto CTO COMP de esa actividad). Cuotas sociales y otras actividades quedan fuera. |
 
 #### Columnas (modo detalle)
 
@@ -271,7 +272,18 @@ Given el mismo informe filtrado
 When Secretaría pulsa **Exportar PDF**
 Then descarga un PDF con resumen ejecutivo (KPIs + por concepto + por medio) y el detalle de cobranzas
 And el total del PDF coincide con el total del informe
-And aplica el mismo control de permisos que el Excel.
+And aplica el mismo control de permisos que el Excel
+And el PDF se genera en **hoja A4 horizontal** para que la columna Monto del detalle no quede cortada.
+
+---
+
+### Scenario: elegir actividades al exportar cobranza por fechas
+
+Given cobros del rango de **cuota social**, de **Básquet** (arancel y CTO COMP de esa actividad) y de **Vóley**
+When Secretaría elige solo **Básquet** en el filtro Actividades de **Cobranza por fechas** y exporta
+Then el informe y el archivo incluyen el arancel y el CTO COMP de Básquet
+And no incluyen la cuota social ni los cobros de Vóley
+And si no elige actividades, el informe sigue mostrando todas las líneas del rango.
 
 ---
 

@@ -61,18 +61,198 @@ def _parse_filters(filters: dict[str, Any] | None) -> dict[str, Any]:
 		"agrupacion": agrupacion,
 		"solo_cuotas_sociales": bool(raw.get("solo_cuotas_sociales")),
 		"medio_pago": (raw.get("medio_pago") or "").strip(),
+		"actividades": parse_actividades_filtro(raw.get("actividades")),
+		"grupos": parse_actividades_filtro(raw.get("grupos")),
 	}
 
 
-def _empty_informe(fecha_desde: date, fecha_hasta: date) -> dict[str, Any]:
+def parse_actividades_filtro(raw: Any) -> list[str]:
+	"""Normaliza el MultiSelectList de actividades (lista, JSON o texto)."""
+	if not raw:
+		return []
+	values: Any = raw
+	if isinstance(raw, str):
+		text = raw.strip()
+		if not text:
+			return []
+		if text.startswith("["):
+			try:
+				parsed = frappe.parse_json(text)
+			except Exception:
+				parsed = None
+			values = parsed if isinstance(parsed, list) else [text]
+		else:
+			values = [part.strip() for part in text.split(",") if part.strip()]
+	if not isinstance(values, list):
+		return []
+	out: list[str] = []
+	for value in values:
+		if isinstance(value, dict):
+			value = value.get("value") or value.get("name") or ""
+		text = str(value or "").strip()
+		if text and text not in out:
+			out.append(text)
+	return out
+
+
+def _empty_informe(
+	fecha_desde: date,
+	fecha_hasta: date,
+	actividades: list[str] | None = None,
+	grupos: list[str] | None = None,
+) -> dict[str, Any]:
 	return {
 		"fecha_desde": str(fecha_desde),
 		"fecha_hasta": str(fecha_hasta),
 		"lineas": [],
 		"por_concepto": [],
+		"por_actividad": [],
 		"por_medio": [],
 		"total": 0.0,
+		"actividades": list(actividades or []),
+		"grupos": list(grupos or []),
 	}
+
+
+def _catalogo_actividades() -> dict[str, Any]:
+	"""Ítem y textos de concepto → Actividad y Grupo Actividad (arancel, grupo, equipo, CTO COMP)."""
+	from club_management.scripts.informe_concepto_cobranza import (
+		canonicalizar_titulo_cuota_complementaria,
+		es_cuota_complementaria,
+	)
+
+	items: dict[str, str] = {}
+	exactos: dict[str, str] = {}
+	contenidos: list[tuple[str, str]] = []
+	grupo_items: dict[str, str] = {}
+	grupo_exactos: dict[str, str] = {}
+	grupo_contenidos: list[tuple[str, str]] = []
+
+	def _vincular(texto: str | None, actividad: str, *, contenido: bool = False) -> None:
+		if not texto or not actividad:
+			return
+		variantes = [texto]
+		if es_cuota_complementaria(texto):
+			variantes.append(canonicalizar_titulo_cuota_complementaria(texto))
+		for raw_txt in variantes:
+			clave = _fold_sort_key(raw_txt)
+			if not clave:
+				continue
+			exactos.setdefault(clave, actividad)
+			if contenido and len(clave) >= 8:
+				contenidos.append((clave, actividad))
+
+	def _vincular_grupo(texto: str | None, grupo: str, *, contenido: bool = False) -> None:
+		if not texto or not grupo:
+			return
+		variantes = [texto]
+		if es_cuota_complementaria(texto):
+			variantes.append(canonicalizar_titulo_cuota_complementaria(texto))
+		for raw_txt in variantes:
+			clave = _fold_sort_key(raw_txt)
+			if not clave:
+				continue
+			grupo_exactos.setdefault(clave, grupo)
+			if contenido and len(clave) >= 8:
+				grupo_contenidos.append((clave, grupo))
+
+	for row in frappe.get_all(
+		"Actividad",
+		fields=["name", "titulo", "item", "titulo_cuota_complementaria"],
+	):
+		actividad = row.name
+		if row.item:
+			items[row.item] = actividad
+		_vincular(row.titulo, actividad)
+		_vincular(row.titulo_cuota_complementaria, actividad, contenido=True)
+
+	grupo_actividad: dict[str, str] = {}
+	for row in frappe.get_all(
+		"Grupo Actividad",
+		fields=["name", "actividad", "item", "titulo_cuota_complementaria"],
+	):
+		if not row.actividad:
+			continue
+		grupo_actividad[row.name] = row.actividad
+		if row.item:
+			items[row.item] = row.actividad
+			grupo_items[row.item] = row.name
+		_vincular(row.titulo_cuota_complementaria, row.actividad, contenido=True)
+		_vincular_grupo(row.titulo_cuota_complementaria, row.name, contenido=True)
+
+	for row in frappe.get_all(
+		"Equipo Actividad",
+		fields=["grupo_actividad", "item", "titulo_cuota_complementaria"],
+	):
+		actividad = grupo_actividad.get(row.grupo_actividad or "")
+		if not actividad:
+			continue
+		if row.item:
+			items[row.item] = actividad
+			if row.grupo_actividad:
+				grupo_items[row.item] = row.grupo_actividad
+		_vincular(row.titulo_cuota_complementaria, actividad, contenido=True)
+		if row.grupo_actividad:
+			_vincular_grupo(row.titulo_cuota_complementaria, row.grupo_actividad, contenido=True)
+
+	if items:
+		for it in frappe.get_all(
+			"Item",
+			filters={"name": ["in", list(items)]},
+			fields=["name", "item_name"],
+		):
+			_vincular(it.item_name, items[it.name])
+			if it.name in grupo_items:
+				_vincular_grupo(it.item_name, grupo_items[it.name])
+
+	return {
+		"items": items,
+		"exactos": exactos,
+		"contenidos": contenidos,
+		"grupo_items": grupo_items,
+		"grupo_exactos": grupo_exactos,
+		"grupo_contenidos": grupo_contenidos,
+	}
+
+
+def _actividad_de_linea(
+	item_code: str | None,
+	concepto: str,
+	catalogo: dict[str, Any],
+) -> str | None:
+	code = (item_code or "").strip()
+	if code and code in catalogo.get("items", {}):
+		return catalogo["items"][code]
+	clave = _fold_sort_key(concepto)
+	if clave in catalogo.get("exactos", {}):
+		return catalogo["exactos"][clave]
+	mejor: str | None = None
+	mejor_len = 0
+	for texto, actividad in catalogo.get("contenidos", []):
+		if texto in clave and len(texto) > mejor_len:
+			mejor = actividad
+			mejor_len = len(texto)
+	return mejor
+
+
+def _grupo_de_linea(
+	item_code: str | None,
+	concepto: str,
+	catalogo: dict[str, Any],
+) -> str | None:
+	code = (item_code or "").strip()
+	if code and code in catalogo.get("grupo_items", {}):
+		return catalogo["grupo_items"][code]
+	clave = _fold_sort_key(concepto)
+	if clave in catalogo.get("grupo_exactos", {}):
+		return catalogo["grupo_exactos"][clave]
+	mejor: str | None = None
+	mejor_len = 0
+	for texto, grupo in catalogo.get("grupo_contenidos", []):
+		if texto in clave and len(texto) > mejor_len:
+			mejor = grupo
+			mejor_len = len(texto)
+	return mejor
 
 
 def _linea_pasa_filtros(
@@ -95,7 +275,7 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 	fecha_desde = parsed["fecha_desde"]
 	fecha_hasta = parsed["fecha_hasta"]
 	if not erpnext_cobranza_disponible():
-		return _empty_informe(fecha_desde, fecha_hasta)
+		return _empty_informe(fecha_desde, fecha_hasta, parsed["actividades"])
 
 	campo_socio = _campo_socio_en(SALES_INVOICE_DOCTYPE)
 	campo_periodo = _campo_periodo_cobro()
@@ -123,7 +303,7 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 		order_by="posting_date asc, creation asc",
 	)
 	if not pe_rows:
-		return _empty_informe(fecha_desde, fecha_hasta)
+		return _empty_informe(fecha_desde, fecha_hasta, parsed["actividades"])
 
 	pe_names = [row.name for row in pe_rows]
 	refs = frappe.get_all(
@@ -142,7 +322,7 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 		invoice_names.add(ref.reference_name)
 
 	if not invoice_names:
-		return _empty_informe(fecha_desde, fecha_hasta)
+		return _empty_informe(fecha_desde, fecha_hasta, parsed["actividades"])
 
 	invoice_fields = ["name", "customer"]
 	if campo_socio:
@@ -162,7 +342,7 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 		invoice_meta[inv.name] = inv
 
 	if not invoice_meta:
-		return _empty_informe(fecha_desde, fecha_hasta)
+		return _empty_informe(fecha_desde, fecha_hasta, parsed["actividades"])
 
 	lineas_by_inv: dict[str, list[dict[str, Any]]] = {}
 	item_codes: set[str] = set()
@@ -208,11 +388,17 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 	lineas: list[dict[str, Any]] = []
 	por_concepto: dict[str, float] = {}
 	por_medio: dict[str, float] = {}
+	actividad_por_concepto: dict[str, str] = {}
 	total = 0.0
 	pe_by_name = {row.name: row for row in pe_rows}
+	seleccion_actividades = set(parsed["actividades"])
+	seleccion_grupos = set(parsed["grupos"])
+	catalogo_actividades = _catalogo_actividades()
 
-	def _add_concepto(concepto: str, amount: float) -> None:
+	def _add_concepto(concepto: str, amount: float, *, actividad: str | None = None) -> None:
 		por_concepto[concepto] = por_concepto.get(concepto, 0.0) + flt(amount)
+		if actividad:
+			actividad_por_concepto.setdefault(concepto, actividad)
 
 	for pe_name, ref_rows in refs_by_pe.items():
 		pe = pe_by_name.get(pe_name)
@@ -239,21 +425,29 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 
 			inv_lineas = lineas_by_inv.get(ref.reference_name) or []
 
-			def _append(concepto: str, amount: float) -> None:
+			def _append(concepto: str, amount: float, *, item_code: str | None = None) -> None:
 				if not _linea_pasa_filtros(
 					concepto,
 					agrupacion=parsed["agrupacion"],
 					solo_cuotas_sociales=parsed["solo_cuotas_sociales"],
 				):
 					return
+				actividad = _actividad_de_linea(item_code, concepto, catalogo_actividades)
+				if seleccion_actividades and actividad not in seleccion_actividades:
+					return
+				if seleccion_grupos:
+					grupo = _grupo_de_linea(item_code, concepto, catalogo_actividades)
+					if grupo not in seleccion_grupos:
+						return
 				nonlocal total
 				amount_f = flt(amount)
 				total += amount_f
 				por_medio[mode] = por_medio.get(mode, 0.0) + amount_f
-				_add_concepto(concepto, amount_f)
+				_add_concepto(concepto, amount_f, actividad=actividad)
 				lineas.append(
 					{
 						"concepto_informe": concepto,
+						"actividad": actividad or "",
 						"posting_date": pe.posting_date,
 						"socio": inv_socio,
 						"nro_socio": str(nro_socio) if nro_socio is not None else "",
@@ -299,10 +493,14 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 			if concepto_pe:
 				matched = _match_linea_pe(concepto_pe)
 				if matched:
-					_append(_label_linea(matched), allocated)
+					_append(_label_linea(matched), allocated, item_code=matched.item_code)
 					continue
 				if len(inv_lineas) == 1:
-					_append(_label_linea(inv_lineas[0]), allocated)
+					_append(
+						_label_linea(inv_lineas[0]),
+						allocated,
+						item_code=inv_lineas[0].item_code,
+					)
 					continue
 				# PE indica concepto pero no hay match de línea: etiquetar sin genéricos
 				concepto = label_concepto_historial(
@@ -319,7 +517,11 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 				continue
 
 			if len(inv_lineas) == 1:
-				_append(_label_linea(inv_lineas[0]), allocated)
+				_append(
+					_label_linea(inv_lineas[0]),
+					allocated,
+					item_code=inv_lineas[0].item_code,
+				)
 				continue
 
 			acumulado = 0.0
@@ -329,7 +531,7 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 				else:
 					parte = flt(allocated * (flt(line.amount) / line_total))
 					acumulado += parte
-				_append(_label_linea(line), parte)
+				_append(_label_linea(line), parte, item_code=line.item_code)
 
 	lineas.sort(
 		key=lambda row: (
@@ -345,18 +547,53 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 			return (0, _fold_sort_key(name))
 		return (1, _fold_sort_key(name))
 
+	por_concepto_sorted = [
+		{"concepto": k, "total": flt(v)}
+		for k, v in sorted(por_concepto.items(), key=lambda item: _concepto_sort_key(item[0]))
+	]
+
+	label_cuotas = _("Cuotas sociales")
+	label_otros = _("Otros conceptos")
+	grupos_totales: dict[str, dict[str, Any]] = {}
+	for row in por_concepto_sorted:
+		concepto = row["concepto"]
+		act = actividad_por_concepto.get(concepto)
+		if act:
+			grupo_key = act
+		elif agrupacion_tipo_concepto(concepto) == "Cuota":
+			grupo_key = label_cuotas
+		else:
+			grupo_key = label_otros
+		bucket = grupos_totales.setdefault(
+			grupo_key,
+			{"actividad": grupo_key, "total": 0.0, "conceptos": []},
+		)
+		bucket["total"] = flt(bucket["total"]) + flt(row["total"])
+		bucket["conceptos"].append(row)
+
+	def _actividad_sort_key(name: str) -> tuple[int, str]:
+		if name == label_cuotas:
+			return (0, "")
+		if name == label_otros:
+			return (2, "")
+		return (1, _fold_sort_key(name))
+
+	por_actividad = [
+		grupos_totales[k] for k in sorted(grupos_totales, key=_actividad_sort_key)
+	]
+
 	return {
 		"fecha_desde": str(fecha_desde),
 		"fecha_hasta": str(fecha_hasta),
 		"lineas": lineas,
-		"por_concepto": [
-			{"concepto": k, "total": flt(v)}
-			for k, v in sorted(por_concepto.items(), key=lambda item: _concepto_sort_key(item[0]))
-		],
+		"por_concepto": por_concepto_sorted,
+		"por_actividad": por_actividad,
 		"por_medio": [
 			{"mode_of_payment": k, "total": flt(v)} for k, v in sorted(por_medio.items())
 		],
 		"total": flt(total),
+		"actividades": list(parsed["actividades"]),
+		"grupos": list(parsed["grupos"]),
 	}
 
 
@@ -395,13 +632,15 @@ def get_recaudacion_por_concepto_report_data(
 				"mode_of_payment": _label_medio(str(linea.get("mode_of_payment") or "")),
 				"paid_amount": linea.get("paid_amount"),
 				"payment_entry": linea.get("payment_entry"),
+				"indent": 0,
 			}
 		)
 
-	if informe["por_concepto"]:
+	por_actividad = informe.get("por_actividad") or []
+	if por_actividad:
 		rows.append(
 			{
-				"concepto_informe": _("— Totales por concepto —"),
+				"concepto_informe": _("— Totales por actividad y concepto —"),
 				"posting_date": None,
 				"nro_socio": "",
 				"socio_label": "",
@@ -409,21 +648,40 @@ def get_recaudacion_por_concepto_report_data(
 				"mode_of_payment": "",
 				"paid_amount": None,
 				"payment_entry": "",
+				"indent": 0,
+				"is_total_header": 1,
 			}
 		)
-		for row in informe["por_concepto"]:
+		for grupo in por_actividad:
 			rows.append(
 				{
-					"concepto_informe": _("Total {0}").format(row["concepto"]),
+					"concepto_informe": grupo["actividad"],
 					"posting_date": None,
 					"nro_socio": "",
 					"socio_label": "",
 					"periodo": "",
 					"mode_of_payment": "",
-					"paid_amount": row["total"],
+					"paid_amount": grupo["total"],
 					"payment_entry": "",
+					"indent": 0,
+					"is_total_group": 1,
 				}
 			)
+			for row in grupo.get("conceptos") or []:
+				rows.append(
+					{
+						"concepto_informe": _("Total {0}").format(row["concepto"]),
+						"posting_date": None,
+						"nro_socio": "",
+						"socio_label": "",
+						"periodo": "",
+						"mode_of_payment": "",
+						"paid_amount": row["total"],
+						"payment_entry": "",
+						"indent": 1,
+						"is_total_item": 1,
+					}
+				)
 	return rows
 
 

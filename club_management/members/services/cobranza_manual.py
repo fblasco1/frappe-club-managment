@@ -1070,8 +1070,22 @@ def label_concepto_historial(
 		return "CUOTA SOCIAL"
 
 	if _es_nombre_cargo_especifico(desc):
+		from club_management.scripts.informe_concepto_cobranza import (
+			canonicalizar_titulo_cuota_complementaria,
+			es_cuota_complementaria,
+		)
+
+		if es_cuota_complementaria(desc):
+			return canonicalizar_titulo_cuota_complementaria(desc)
 		return desc
 	if _es_nombre_cargo_especifico(name):
+		from club_management.scripts.informe_concepto_cobranza import (
+			canonicalizar_titulo_cuota_complementaria,
+			es_cuota_complementaria,
+		)
+
+		if es_cuota_complementaria(name):
+			return canonicalizar_titulo_cuota_complementaria(name)
 		return name
 
 	# Preferir item_name “de negocio” (ARANCEL MENSUAL - …); si el nombre es el código, usar descripción

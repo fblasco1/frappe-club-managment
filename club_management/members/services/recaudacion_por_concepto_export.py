@@ -18,6 +18,7 @@ from club_management.members.services.modos_pago_desk import DESK_MODOS_PAGO_COB
 from club_management.members.services.recibo_pago import get_recibo_config
 from club_management.members.services.recaudacion_por_concepto import (
 	get_informe_recaudacion_por_concepto,
+	parse_actividades_filtro,
 )
 
 SHEET_RESUMEN = "Resumen Ejecutivo CD"
@@ -49,6 +50,8 @@ def filters_for_export(filters: dict[str, Any] | str | None) -> dict[str, Any]:
 		"agrupacion": (raw.get("agrupacion") or "").strip(),
 		"solo_cuotas_sociales": bool(raw.get("solo_cuotas_sociales")),
 		"medio_pago": (raw.get("medio_pago") or "").strip(),
+		"actividades": parse_actividades_filtro(raw.get("actividades")),
+		"grupos": parse_actividades_filtro(raw.get("grupos")),
 	}
 
 
@@ -117,6 +120,9 @@ def build_rendicion_export_context(informe: dict[str, Any]) -> dict[str, Any]:
 			formatdate(fecha_desde),
 			formatdate(fecha_hasta),
 		)
+	actividades = [str(nombre).strip() for nombre in (informe.get("actividades") or []) if str(nombre).strip()]
+	if actividades:
+		rango_txt = _("{0} | Actividades: {1}").format(rango_txt, ", ".join(actividades))
 
 	detalle_rows: list[dict[str, Any]] = []
 	for idx, row in enumerate(lineas, start=1):
@@ -380,7 +386,17 @@ def build_rendicion_pdf_bytes(informe: dict[str, Any]) -> bytes:
 	from frappe.utils.pdf import get_pdf
 
 	html = build_rendicion_pdf_html(informe)
-	return get_pdf(html)
+	return get_pdf(
+		html,
+		{
+			"orientation": "Landscape",
+			"page-size": "A4",
+			"margin-top": "10mm",
+			"margin-bottom": "10mm",
+			"margin-left": "10mm",
+			"margin-right": "10mm",
+		},
+	)
 
 
 def export_filename(informe: dict[str, Any], extension: str) -> str:

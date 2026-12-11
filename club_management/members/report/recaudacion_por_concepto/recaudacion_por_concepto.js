@@ -51,6 +51,15 @@ frappe.query_reports["Recaudacion por concepto"] = {
 			fieldtype: "Link",
 			options: "Mode of Payment",
 		},
+		{
+			fieldname: "actividades",
+			label: __("Actividades"),
+			fieldtype: "MultiSelectList",
+			options: "Actividad",
+			get_data(txt) {
+				return frappe.db.get_link_options("Actividad", txt);
+			},
+		},
 	],
 	onload(report) {
 		report.page.add_inner_button(__("Exportar Excel"), () => {

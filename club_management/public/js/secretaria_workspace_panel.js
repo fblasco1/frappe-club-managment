@@ -17,7 +17,9 @@
 		_refresh_timer: null,
 		_selected_tendencia_month: null,
 		_selected_tendencia_vista: "total",
+		_tendencia_act_filter: { actividades: null, incluir_sin_actividad: true },
 		_selected_cobrabilidad_month: null,
+		_cobrabilidad_act_filter: { actividades: null, incluir_sin_actividad: true },
 		_$panel: null,
 
 
@@ -51,6 +53,101 @@
 					<input type="month" class="form-control form-control-sm club-secretaria-trend-month-input"
 						value="${frappe.utils.escape_html(selectedMonth)}" />
 				</label>
+			`;
+		},
+
+		get_actividad_filter_summary(actividadesDisponibles, filterState) {
+			const all = Array.isArray(actividadesDisponibles) ? actividadesDisponibles : [];
+			const state = filterState || { actividades: null, incluir_sin_actividad: true };
+			const selected = state.actividades === null ? all : state.actividades;
+			const incSin = state.incluir_sin_actividad !== false;
+			if (selected.length === all.length && incSin) {
+				return __("Todas");
+			}
+			if (selected.length === 0 && !incSin) {
+				return __("Ninguna");
+			}
+			if (selected.length === 0 && incSin) {
+				return __("Solo sin actividad");
+			}
+			if (selected.length === 1 && !incSin) {
+				return selected[0];
+			}
+			if (incSin && all.length - selected.length === 1) {
+				const selectedSet = new Set(selected);
+				const excluded = all.find((name) => !selectedSet.has(name));
+				if (excluded) {
+					return __("Sin {0}", [excluded]);
+				}
+			}
+			const count = selected.length + (incSin ? 1 : 0);
+			return __("{0} seleccionadas", [count]);
+		},
+
+		actividad_filter_api_args(actividadesDisponibles, filterState) {
+			const all = Array.isArray(actividadesDisponibles) ? actividadesDisponibles : [];
+			const state = filterState || { actividades: null, incluir_sin_actividad: true };
+			const incSin = state.incluir_sin_actividad !== false;
+			if (state.actividades === null && incSin) {
+				return {};
+			}
+			const selected = state.actividades === null ? all : state.actividades;
+			if (selected.length === all.length && incSin) {
+				return {};
+			}
+			return {
+				actividades: JSON.stringify(selected),
+				incluir_sin_actividad: incSin ? 1 : 0,
+			};
+		},
+
+		render_actividad_filter_controls(actividades, filterState, prefix) {
+			const list = Array.isArray(actividades) ? actividades : [];
+			if (!list.length) {
+				return "";
+			}
+			const state = filterState || { actividades: null, incluir_sin_actividad: true };
+			const selectedSet = new Set(state.actividades === null ? list : state.actividades);
+			const incSin = state.incluir_sin_actividad !== false;
+			const label = this.get_actividad_filter_summary(list, state);
+			const allJson = JSON.stringify(list).replace(/'/g, "&#39;");
+			const itemsHtml = list
+				.map((name) => {
+					const checked = selectedSet.has(name) ? " checked" : "";
+					return `
+						<label class="club-secretaria-multiselect-item">
+							<input type="checkbox" class="club-secretaria-ms-act-chk"
+								value="${frappe.utils.escape_html(name)}"${checked} />
+							<span>${frappe.utils.escape_html(name)}</span>
+						</label>`;
+				})
+				.join("");
+			return `
+				<div class="club-portal-field club-secretaria-filter club-secretaria-multiselect"
+					data-prefix="${frappe.utils.escape_html(prefix)}"
+					data-all='${allJson.replace(/"/g, "&quot;")}'>
+					<span>${__("Actividades")}</span>
+					<button type="button" class="form-control form-control-sm club-secretaria-multiselect-trigger"
+						aria-expanded="false" title="${frappe.utils.escape_html(label)}">
+						<span class="club-secretaria-multiselect-label">${frappe.utils.escape_html(label)}</span>
+					</button>
+					<div class="club-secretaria-multiselect-menu" style="display:none">
+						<div class="club-secretaria-multiselect-actions">
+							<button type="button" class="btn btn-xs btn-default club-secretaria-ms-all">${__("Todas")}</button>
+							<button type="button" class="btn btn-xs btn-default club-secretaria-ms-none">${__("Ninguna")}</button>
+						</div>
+						<label class="club-secretaria-multiselect-item club-secretaria-multiselect-item--meta">
+							<input type="checkbox" class="club-secretaria-ms-sin-act-chk"${incSin ? " checked" : ""} />
+							<span>${__("Cuotas sociales y otros (sin actividad)")}</span>
+						</label>
+						<div class="club-secretaria-multiselect-list">
+							${itemsHtml}
+						</div>
+						<div class="club-secretaria-multiselect-footer">
+							<button type="button" class="btn btn-xs btn-primary club-secretaria-ms-apply">${__("Aplicar")}</button>
+						</div>
+					</div>
+				</div>
 			`;
 		},
 
@@ -309,19 +406,13 @@
 
 		get_cobrabilidad_detalle_options(recaudacion, vista) {
 			const rec = recaudacion || {};
-			if (vista === "total") {
+			if (vista === "total" || vista === "arancel") {
 				return [];
 			}
 			if (vista === "cuota") {
 				return (rec.cuotas_sociales?.por_categoria || []).map((row) => ({
 					value: row.categoria,
 					label: row.categoria,
-				}));
-			}
-			if (vista === "arancel") {
-				return (rec.aranceles?.por_actividad || []).map((row) => ({
-					value: row.actividad,
-					label: row.actividad,
 				}));
 			}
 			const block = rec[vista];
@@ -472,6 +563,11 @@
 								${vistaOptions}
 							</select>
 						</label>
+						${this.render_actividad_filter_controls(
+							recaudacion.actividades_disponibles,
+							this._cobrabilidad_act_filter,
+							"cobrabilidad"
+						)}
 						<div class="club-secretaria-cobrabilidad-detalle-wrap" style="display:none"></div>
 					</div>
 					<div class="club-secretaria-cobrabilidad-metrics">
@@ -596,6 +692,11 @@
 							</div>
 							<div class="club-secretaria-chart-header-filters">
 								${this.render_tendencia_vista_select(tendencia)}
+								${this.render_actividad_filter_controls(
+									tendencia.actividades_disponibles,
+									this._tendencia_act_filter,
+									"trend"
+								)}
 								${this.render_tendencia_month_input(this.get_tendencia_month_value())}
 							</div>
 						</div>
@@ -737,11 +838,20 @@
 				return;
 			}
 			$trend.html(`<div class="text-muted small py-3">${__("Cargando gráfico…")}</div>`);
+			const $ms = $panelEl.find('.club-secretaria-multiselect[data-prefix="trend"]');
+			let allActs = [];
+			try {
+				allActs = JSON.parse($ms.attr("data-all") || "[]");
+			} catch {
+				allActs = [];
+			}
+			const actArgs = this.actividad_filter_api_args(allActs, this._tendencia_act_filter);
 			frappe.call({
 				method: "club_management.members.api.secretaria_workspace.get_tendencia_recaudacion",
 				args: {
 					tendencia_reference_date: this.tendencia_reference_date(),
 					vista: this.get_tendencia_vista(),
+					...actArgs,
 				},
 				callback: (r) => {
 					const tendencia = r.message || {};
@@ -759,6 +869,14 @@
 			}
 			const vista = $card.find(".club-secretaria-cobrabilidad-vista").val() || "total";
 			const detalle = $card.find(".club-secretaria-cobrabilidad-detalle").val() || "";
+			const $ms = $card.find('.club-secretaria-multiselect[data-prefix="cobrabilidad"]');
+			let allActs = [];
+			try {
+				allActs = JSON.parse($ms.attr("data-all") || "[]");
+			} catch {
+				allActs = [];
+			}
+			const actArgs = this.actividad_filter_api_args(allActs, this._cobrabilidad_act_filter);
 			$card.find(".club-secretaria-cobrabilidad-metrics").html(
 				`<div class="text-muted small py-3">${__("Cargando…")}</div>`
 			);
@@ -766,6 +884,7 @@
 				method: "club_management.members.api.secretaria_workspace.get_cobrabilidad",
 				args: {
 					cobrabilidad_reference_date: `${this.get_cobrabilidad_month_value()}-01`,
+					...actArgs,
 				},
 				callback: (r) => {
 					const data = r.message || {};
@@ -957,6 +1076,87 @@
 				}
 			});
 
+			const applyMultiselect = ($ms) => {
+				const prefix = $ms.attr("data-prefix");
+				let allActs = [];
+				try {
+					allActs = JSON.parse($ms.attr("data-all") || "[]");
+				} catch {
+					allActs = [];
+				}
+				const selected = $ms
+					.find(".club-secretaria-ms-act-chk:checked")
+					.map((_, el) => el.value)
+					.get();
+				const incSin = $ms.find(".club-secretaria-ms-sin-act-chk").is(":checked");
+				const nextState = {
+					actividades: selected.length === allActs.length && incSin ? null : selected,
+					incluir_sin_actividad: incSin,
+				};
+				const summary = this.get_actividad_filter_summary(allActs, nextState);
+				$ms.find(".club-secretaria-multiselect-label").text(summary);
+				$ms.find(".club-secretaria-multiselect-trigger")
+					.attr("title", summary)
+					.attr("aria-expanded", "false");
+				$ms.find(".club-secretaria-multiselect-menu").hide();
+				if (prefix === "trend") {
+					this._tendencia_act_filter = nextState;
+					this.refresh_tendencia_chart($panel);
+				} else if (prefix === "cobrabilidad") {
+					this._cobrabilidad_act_filter = nextState;
+					this.refresh_cobrabilidad_card($panel);
+				}
+			};
+
+			$panel
+				.off("click.msTrigger")
+				.on("click.msTrigger", ".club-secretaria-multiselect-trigger", (e) => {
+					e.stopPropagation();
+					const $ms = $(e.currentTarget).closest(".club-secretaria-multiselect");
+					const $menu = $ms.find(".club-secretaria-multiselect-menu");
+					const isOpen = $menu.is(":visible");
+					$panel.find(".club-secretaria-multiselect-menu").hide();
+					$panel.find(".club-secretaria-multiselect-trigger").attr("aria-expanded", "false");
+					if (!isOpen) {
+						$menu.show();
+						$(e.currentTarget).attr("aria-expanded", "true");
+					}
+				});
+
+			$panel
+				.off("click.msMenu")
+				.on("click.msMenu", ".club-secretaria-multiselect-menu", (e) => {
+					e.stopPropagation();
+				});
+
+			$panel
+				.off("click.msAll")
+				.on("click.msAll", ".club-secretaria-ms-all", (e) => {
+					const $ms = $(e.currentTarget).closest(".club-secretaria-multiselect");
+					$ms.find(".club-secretaria-ms-act-chk, .club-secretaria-ms-sin-act-chk").prop("checked", true);
+				});
+
+			$panel
+				.off("click.msNone")
+				.on("click.msNone", ".club-secretaria-ms-none", (e) => {
+					const $ms = $(e.currentTarget).closest(".club-secretaria-multiselect");
+					$ms.find(".club-secretaria-ms-act-chk, .club-secretaria-ms-sin-act-chk").prop("checked", false);
+				});
+
+			$panel
+				.off("click.msApply")
+				.on("click.msApply", ".club-secretaria-ms-apply", (e) => {
+					const $ms = $(e.currentTarget).closest(".club-secretaria-multiselect");
+					applyMultiselect($ms);
+				});
+
+			$(document)
+				.off("click.clubSecretariaMsClose")
+				.on("click.clubSecretariaMsClose", () => {
+					$panel.find(".club-secretaria-multiselect-menu").hide();
+					$panel.find(".club-secretaria-multiselect-trigger").attr("aria-expanded", "false");
+				});
+
 			$panel.find(".club-secretaria-trend-vista .club-secretaria-segmented-btn").on("click", (e) => {
 				const $btn = $(e.currentTarget);
 				const vista = $btn.attr("data-vista") || "total";
@@ -1004,7 +1204,10 @@
 				this.update_cobrabilidad_card($(el));
 			});
 
-			if (this.get_cobrabilidad_month_value() !== this.current_month_value()) {
+			const hasActFilter =
+				this._cobrabilidad_act_filter.actividades !== null ||
+				this._cobrabilidad_act_filter.incluir_sin_actividad === false;
+			if (this.get_cobrabilidad_month_value() !== this.current_month_value() || hasActFilter) {
 				this.refresh_cobrabilidad_card($panel);
 			}
 

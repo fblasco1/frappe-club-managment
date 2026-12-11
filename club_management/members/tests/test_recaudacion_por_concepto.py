@@ -324,3 +324,77 @@ class TestRecaudacionPorConcepto(MembersTestCase):
 
 		self.assertAlmostEqual(flt(ok["total"]), 1000.0)
 		self.assertAlmostEqual(flt(vacio["total"]), 0.0)
+
+	def test_filtro_actividades_arancel_y_cto_comp(self) -> None:
+		self._DESDE = "2019-11-01"
+		self._HASTA = "2019-11-30"
+		self._DIA_COBRO = "2019-11-15"
+		self._PERIODO = "11/2019"
+		socio = insert_socio(dni="99440091", email="rec.act.filtro@example.com", categoria="Activo")
+		cambiar_estado(socio.name, "Activo", motivo="Test filtro actividades")
+		item_cuota = self._ensure_item("ICDPE-CUOTA-FILTRO-ACT", 1000, item_name="Cuota Social Activo")
+		item_basquet = self._ensure_item("ARANCEL-FILTRO-BASQUET", 2000, item_name="Arancel Filtro Basquet")
+		item_voley = self._ensure_item("ARANCEL-FILTRO-VOLEY", 3000, item_name="Arancel Filtro Voley")
+		item_cto = self._ensure_item("ICDPE-CARGO-FILTRO-ACT", 4000, item_name="Cargo varios filtro")
+		self._upsert_actividad("Filtro Cobranza Basquet", item_basquet, "CTO COMP FILTRO BASQUET")
+		self._upsert_actividad("Filtro Cobranza Voley", item_voley, "")
+
+		si_cuota = self._crear_si(socio.name, item_cuota, 1000, description="Cuota Social Activo")
+		si_basquet = self._crear_si(socio.name, item_basquet, 2000, description="Arancel Filtro Basquet")
+		si_voley = self._crear_si(socio.name, item_voley, 3000, description="Arancel Filtro Voley")
+		si_cto = self._crear_si(socio.name, item_cto, 4000, description="CTO COMP FILTRO BASQUET")
+		sync_saldo_deuda_socio(socio.name)
+
+		frappe.set_user(self._secretaria)
+		try:
+			for si in (si_cuota, si_basquet, si_voley, si_cto):
+				registrar_cobro_manual(
+					socio.name,
+					si,
+					mode_of_payment="Cash",
+					posting_date=self._DIA_COBRO,
+				)
+			base = {
+				"fecha_desde": self._DESDE,
+				"fecha_hasta": self._HASTA,
+			}
+			todo = get_informe_recaudacion_por_concepto(base)
+			solo_basquet = get_informe_recaudacion_por_concepto(
+				{**base, "actividades": ["Filtro Cobranza Basquet"]}
+			)
+		finally:
+			frappe.set_user("Administrator")
+
+		todo_conceptos = {row["concepto_informe"] for row in todo["lineas"]}
+		self.assertIn("CUOTA SOCIAL ACTIVO", todo_conceptos)
+		self.assertIn("Arancel Filtro Basquet", todo_conceptos)
+		self.assertIn("Arancel Filtro Voley", todo_conceptos)
+		self.assertIn("CTO COMP FILTRO BASQUET", todo_conceptos)
+		self.assertAlmostEqual(flt(solo_basquet["total"]), 6000.0)
+		conceptos = {row["concepto_informe"] for row in solo_basquet["lineas"]}
+		self.assertIn("Arancel Filtro Basquet", conceptos)
+		self.assertIn("CTO COMP FILTRO BASQUET", conceptos)
+		self.assertNotIn("Arancel Filtro Voley", conceptos)
+		self.assertFalse(any("CUOTA SOCIAL" in concepto for concepto in conceptos))
+		self.assertEqual(solo_basquet["actividades"], ["Filtro Cobranza Basquet"])
+
+	def _upsert_actividad(self, titulo: str, item: str, cto: str) -> str:
+		if frappe.db.exists("Actividad", titulo):
+			doc = frappe.get_doc("Actividad", titulo)
+			doc.item = item
+			doc.titulo_cuota_complementaria = cto
+			doc.habilitada = 1
+			doc.save(ignore_permissions=True)
+			return doc.name
+		doc = frappe.get_doc(
+			{
+				"doctype": "Actividad",
+				"titulo": titulo,
+				"habilitada": 1,
+				"usa_grupos": 0,
+				"item": item,
+				"titulo_cuota_complementaria": cto,
+			}
+		)
+		doc.insert(ignore_permissions=True)
+		return doc.name

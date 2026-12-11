@@ -163,25 +163,35 @@ def es_cuota_complementaria(concepto: str | None) -> bool:
 	return normalizar_concepto_informe(concepto).startswith("CTO COMP")
 
 
-def normalizar_clave_cuota_complementaria(raw: str | None) -> str:
-	"""Clave canónica para comparar informe vs descripción/título de cargo extra."""
+def canonicalizar_titulo_cuota_complementaria(raw: str | None) -> str:
+	"""Título canónico único para una Cuota Complementaria (sin período, typos ni variantes)."""
 	t = normalizar_concepto_informe(raw)
 	t = _PERIODO_EN_TEXTO_RE.sub("", t).strip()
 	idx = t.find("CTO COMP")
 	if idx > 0:
 		t = t[idx:]
-	t = t.replace("BASQUET", "BASQ")
-	t = t.replace("BASQUE", "BASQ")
+	t = re.sub(r"^CTO COMP BASQ(?:UET|UE)?\b", "CTO COMP BASQ", t)
 	t = re.sub(r"\bTIA\b", "TIRA", t)
+	t = re.sub(r"\bFLEZ\b", "FLEX", t)
+	t = re.sub(r"\bINTEMERDIO\b", "INTERMEDIO", t)
 	t = t.replace(" TIRA A Y B", " TIRA A/B/FLEX")
 	t = re.sub(r"CTO COMP BASQ/FEM\b", "CTO COMP BASQ ESC/FEM", t)
-	t = re.sub(r"\bFUTBOL\b", "FUT", t)
+	t = re.sub(r"CTO COMP BASQ ESC(?!/)\b", "CTO COMP BASQ ESC/FEM", t)
 	if "FAFI" in t and "TABI" in t:
-		t = re.sub(r"CTO COMP FUT\s+(FAFI/TABI|TABI/FAFI)", "CTO COMP FUT FAFI TABI", t)
-	if re.search(r"CTO COMP FUT\s+ESC", t):
-		t = re.sub(r"CTO COMP FUT\s+ESC\b.*", "CTO COMP FUT ESC", t)
+		t = re.sub(
+			r"CTO COMP FUT(?:BOL)?\s+(?:FAFI/TABI|TABI/FAFI|FAFI\s+TABI|TABI\s+FAFI)\b",
+			"CTO COMP FUTBOL FAFI/TABI",
+			t,
+		)
+	if re.search(r"CTO COMP FUT(?:BOL)?\s+ESC\b", t):
+		t = re.sub(r"CTO COMP FUT(?:BOL)?\s+ESC\b.*", "CTO COMP FUTBOL ESC", t)
 	t = re.sub(r"\s+", " ", t).strip()
 	return t
+
+
+def normalizar_clave_cuota_complementaria(raw: str | None) -> str:
+	"""Clave canónica para comparar informe vs descripción/título de cargo extra."""
+	return canonicalizar_titulo_cuota_complementaria(raw)
 
 
 def cuotas_complementarias_equivalentes(informe: str | None, descripcion: str | None) -> bool:
