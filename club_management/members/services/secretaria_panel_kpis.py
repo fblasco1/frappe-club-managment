@@ -826,6 +826,12 @@ def _cuota_item_codes(settings: frappe._dict) -> set[str]:
 
 def _arancel_item_actividad_map() -> dict[str, str]:
 	mapping: dict[str, str] = {}
+	from club_management.members.services.recaudacion_por_concepto import _catalogo_actividades
+
+	catalogo = _catalogo_actividades()
+	for code, act in (catalogo.get("items") or {}).items():
+		if code and act:
+			mapping[code] = act
 	if not frappe.db.table_exists(INSCRIPCION_DOCTYPE):
 		return mapping
 	for row in frappe.get_all(

@@ -413,3 +413,55 @@ class TestSegmentacionActividadDashboardYReporte(MembersTestCase):
 			{row["concepto"] for row in multi_tipo["por_concepto"]},
 			{"CUOTA SOCIAL ACTIVO", "CTO COMP DEPORTE TIRA A"},
 		)
+
+	def test_colonia_temporada_sin_item_en_actividad_se_vincula_por_paquetes(self) -> None:
+		socio = insert_socio(dni="99550030", email="colonia.temp@example.com", categoria="Activo")
+		cambiar_estado(socio.name, "Activo", motivo="Test colonia temporada")
+
+		act_titulo = "Colonia Test Temp 2026-2027"
+		if not frappe.db.exists("Actividad", act_titulo):
+			frappe.get_doc(
+				{
+					"doctype": "Actividad",
+					"titulo": act_titulo,
+					"usa_grupos": 1,
+					"es_temporada": 1,
+					"fecha_inicio": "2026-12-01",
+					"fecha_fin": "2027-02-28",
+				}
+			).insert(ignore_permissions=True)
+		grp_jc_ns = self._ensure_grupo(act_titulo, "Jornada Completa / No Socio", item=None)
+		item_paquete = self._ensure_item(
+			"ICDPE-COLONIA-TEST-DIC-JC-NS-SEM3",
+			90000,
+			item_name="COLONIA TEST TEMP 2026-2027 - DICIEMBRE 2026 - JORNADA COMPLETA - NO SOCIO - SEM3",
+		)
+		si_col = self._crear_si(
+			socio.name,
+			item_paquete,
+			90000,
+			description="COLONIA TEST TEMP 2026-2027 - DICIEMBRE 2026 - JORNADA COMPLETA - NO SOCIO - SEM3",
+		)
+		sync_saldo_deuda_socio(socio.name)
+
+		frappe.set_user(self._secretaria)
+		try:
+			registrar_cobro_manual(socio.name, si_col, mode_of_payment="Cash", posting_date=self._REF_DATE)
+			por_act = get_informe_recaudacion_por_concepto(
+				{"fecha_desde": self._DESDE, "fecha_hasta": self._HASTA, "actividades": [act_titulo]}
+			)
+			por_grp = get_informe_recaudacion_por_concepto(
+				{"fecha_desde": self._DESDE, "fecha_hasta": self._HASTA, "grupos": [grp_jc_ns]}
+			)
+			dash = get_recaudacion_mes_payload(
+				reference_date=self._REF_DATE,
+				actividades=[act_titulo],
+				incluir_sin_actividad=False,
+			)
+		finally:
+			frappe.set_user("Administrator")
+
+		self.assertAlmostEqual(flt(por_act["total"]), 90000.0)
+		self.assertAlmostEqual(flt(por_grp["total"]), 90000.0)
+		self.assertAlmostEqual(flt(dash["total"]["recaudado"]), 90000.0)
+		self.assertAlmostEqual(flt(dash["aranceles"]["recaudado"]), 90000.0)

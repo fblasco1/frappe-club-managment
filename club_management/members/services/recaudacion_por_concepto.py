@@ -161,27 +161,62 @@ def _catalogo_actividades() -> dict[str, Any]:
 
 	for row in frappe.get_all(
 		"Actividad",
-		fields=["name", "titulo", "item", "titulo_cuota_complementaria"],
+		fields=["name", "titulo", "item", "titulo_cuota_complementaria", "es_temporada"],
 	):
 		actividad = row.name
 		if row.item:
 			items[row.item] = actividad
-		_vincular(row.titulo, actividad)
+		es_temp = bool(getattr(row, "es_temporada", 0)) or not row.item
+		_vincular(row.titulo, actividad, contenido=es_temp)
 		_vincular(row.titulo_cuota_complementaria, actividad, contenido=True)
 
 	grupo_actividad: dict[str, str] = {}
+	grupos_por_actividad: dict[str, list[dict[str, Any]]] = {}
 	for row in frappe.get_all(
 		"Grupo Actividad",
-		fields=["name", "actividad", "item", "titulo_cuota_complementaria"],
+		fields=["name", "titulo", "actividad", "item", "titulo_cuota_complementaria"],
 	):
 		if not row.actividad:
 			continue
 		grupo_actividad[row.name] = row.actividad
+		grupos_por_actividad.setdefault(row.actividad, []).append(row)
 		if row.item:
 			items[row.item] = row.actividad
 			grupo_items[row.item] = row.name
 		_vincular(row.titulo_cuota_complementaria, row.actividad, contenido=True)
 		_vincular_grupo(row.titulo_cuota_complementaria, row.name, contenido=True)
+
+	# Actividades de temporada (ej. Colonia de Verano 2026-2027): sus paquetes no viven en
+	# Actividad.item ni Grupo Actividad.item, sino como ítems con prefijo "{TITULO} - …".
+	for act_row in frappe.get_all(
+		"Actividad",
+		filters={"es_temporada": 1},
+		fields=["name", "titulo"],
+	):
+		titulo_act = (act_row.titulo or act_row.name or "").strip()
+		if not titulo_act:
+			continue
+		prefix_upper = f"{titulo_act.upper()} - "
+		temp_items = frappe.get_all(
+			"Item",
+			filters={"is_stock_item": 0, "item_name": ["like", f"{prefix_upper}%"]},
+			fields=["name", "item_name"],
+		)
+		grupos_act = grupos_por_actividad.get(act_row.name) or []
+		for it in temp_items:
+			items[it.name] = act_row.name
+			_vincular(it.item_name, act_row.name)
+			folded_name = f" - {_fold_sort_key(it.item_name)} - "
+			for grp in grupos_act:
+				partes = [
+					_fold_sort_key(p.strip())
+					for p in (grp.titulo or "").split("/")
+					if p.strip()
+				]
+				if partes and all(f" - {parte} - " in folded_name for parte in partes):
+					grupo_items[it.name] = grp.name
+					_vincular_grupo(it.item_name, grp.name)
+					break
 
 	for row in frappe.get_all(
 		"Equipo Actividad",
