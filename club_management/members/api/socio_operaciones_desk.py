@@ -201,10 +201,18 @@ def get_equipos_grupo_desk(grupo_actividad: str) -> list[dict[str, str]]:
 
 
 @frappe.whitelist()
-def inscribir_actividades(socio: str, selecciones: Any = None) -> dict[str, Any]:
+def inscribir_actividades(
+	socio: str,
+	selecciones: Any = None,
+	confirmar_excepcion_antiguedad: int | str = 0,
+) -> dict[str, Any]:
 	ensure_secretaria_operacion_access()
 	payload = _parse_selecciones(selecciones)
-	return inscribir_actividades_desk(socio, payload)
+	return inscribir_actividades_desk(
+		socio,
+		payload,
+		confirmar_excepcion_antiguedad=bool(int(confirmar_excepcion_antiguedad or 0)),
+	)
 
 
 @frappe.whitelist()

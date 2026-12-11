@@ -12,7 +12,11 @@
   "grupo_actividad",
   "equipo_actividad",
   "estado",
-  "fecha_inscripcion"
+  "fecha_inscripcion",
+  "excepcion_antiguedad",
+  "excepcion_antiguedad_por",
+  "excepcion_antiguedad_fecha",
+  "excepcion_antiguedad_detalle"
  ],
  "fields": [
   {
@@ -73,6 +77,35 @@
    "fieldtype": "Date",
    "label": "Fecha de inscripci\u00f3n",
    "reqd": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "excepcion_antiguedad",
+   "fieldtype": "Check",
+   "label": "Excepci\u00f3n de antig\u00fcedad aprobada",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.excepcion_antiguedad",
+   "fieldname": "excepcion_antiguedad_por",
+   "fieldtype": "Link",
+   "label": "Excepci\u00f3n aprobada por",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.excepcion_antiguedad",
+   "fieldname": "excepcion_antiguedad_fecha",
+   "fieldtype": "Datetime",
+   "label": "Fecha aprobaci\u00f3n excepci\u00f3n",
+   "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.excepcion_antiguedad",
+   "fieldname": "excepcion_antiguedad_detalle",
+   "fieldtype": "Small Text",
+   "label": "Detalle excepci\u00f3n antig\u00fcedad",
+   "read_only": 1
   }
  ],
  "index_web_pages_for_search": 1,

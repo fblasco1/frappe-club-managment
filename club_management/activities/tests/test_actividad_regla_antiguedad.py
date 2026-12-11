@@ -53,15 +53,51 @@ class TestActividadReglaAntiguedad(MembersTestCase):
 		ins = self._inscribir(socio.name, EDICION_TITULO, GRUPO_MT_S)
 		self.assertEqual(ins.estado, "Activa")
 
-	def test_regla_flexible_no_bloquea_y_permite_secretaria_decidir(self) -> None:
+	def test_regla_flexible_pide_confirmacion_y_audita_aprobacion(self) -> None:
+		from club_management.activities.services.inscripcion_socio import (
+			inscribir_actividades_desk,
+		)
+
 		self._set_regla(EDICION_TITULO, meses=6, estricta=0)
 		socio = insert_socio(
 			dni="88101002",
 			email="ant.flex@example.com",
 			fecha_alta=add_months(today(), -2),
 		)
-		ins = self._inscribir(socio.name, EDICION_TITULO, GRUPO_MT_S)
-		self.assertEqual(ins.estado, "Activa")
+		selecciones = [{"actividad": EDICION_TITULO, "grupo": GRUPO_MT_S}]
+
+		previo = inscribir_actividades_desk(
+			socio.name, selecciones, confirmar_excepcion_antiguedad=False
+		)
+		self.assertEqual(previo["status"], "requiere_confirmacion_antiguedad")
+		self.assertEqual(len(previo["advertencias"]), 1)
+		self.assertEqual(previo["advertencias"][0]["meses_requeridos"], 6)
+		self.assertFalse(
+			frappe.db.exists(
+				"Inscripcion Actividad",
+				{"socio": socio.name, "actividad": EDICION_TITULO, "estado": "Activa"},
+			)
+		)
+
+		ok = inscribir_actividades_desk(
+			socio.name, selecciones, confirmar_excepcion_antiguedad=True
+		)
+		self.assertEqual(ok["status"], "ok")
+		self.assertTrue(ok["excepcion_antiguedad_registrada"])
+		ins = frappe.get_doc(
+			"Inscripcion Actividad",
+			{"socio": socio.name, "actividad": EDICION_TITULO, "estado": "Activa"},
+		)
+		self.assertEqual(int(ins.excepcion_antiguedad), 1)
+		self.assertTrue(ins.excepcion_antiguedad_por)
+		self.assertTrue(ins.excepcion_antiguedad_fecha)
+		self.assertIn("6 meses", ins.excepcion_antiguedad_detalle)
+		comments = frappe.get_all(
+			"Comment",
+			filters={"reference_doctype": "Socio", "reference_name": socio.name},
+			pluck="content",
+		)
+		self.assertTrue(any(ins.name in (c or "") for c in comments))
 
 	def test_regla_estricta_rechaza_sin_antiguedad_y_permite_no_socio(self) -> None:
 		self._set_regla(EDICION_TITULO, meses=6, estricta=1)

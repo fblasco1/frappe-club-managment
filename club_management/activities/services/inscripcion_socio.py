@@ -363,9 +363,69 @@ def _validate_seleccion_inscripcion_desk(sel: dict[str, Any]) -> None:
 		)
 
 
+def evaluar_excepciones_antiguedad(
+	socio_name: str,
+	selecciones: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+	"""Devuelve advertencias de antigüedad (modo flexible) que requieren confirmación de Secretaría."""
+	from club_management.activities.services.colonia_temporada import (
+		socio_tiene_antiguedad_colonia,
+	)
+	from club_management.members.doctype.socio.socio import CATEGORIA_NO_SOCIO
+
+	if frappe.db.get_value(SOCIO_DOCTYPE, socio_name, "categoria") == CATEGORIA_NO_SOCIO:
+		return []
+
+	advertencias: list[dict[str, Any]] = []
+	for sel in selecciones:
+		actividad_key = (sel.get("actividad") or "").strip()
+		if not actividad_key:
+			continue
+		actividad_name = ensure_actividad_exists(actividad_key)
+		if not actividad_name:
+			continue
+		grupo_key = (sel.get("grupo") or sel.get("grupo_actividad") or "").strip() or None
+		grupo_name = _resolve_grupo_actividad(actividad_name, grupo_key)
+		if grupo_key and not grupo_name and frappe.db.exists("Grupo Actividad", grupo_key):
+			grupo_name = grupo_key
+		actividad_inscripcion = (
+			frappe.db.get_value("Grupo Actividad", grupo_name, "actividad")
+			if grupo_name
+			else actividad_name
+		)
+		act_cfg = frappe.db.get_value(
+			"Actividad",
+			actividad_inscripcion,
+			["es_temporada", "meses_antiguedad_socio", "antiguedad_socio_estricta"],
+			as_dict=True,
+		) or {}
+		meses = int(act_cfg.get("meses_antiguedad_socio") or 0)
+		estricta = bool(int(act_cfg.get("antiguedad_socio_estricta") or 0))
+		if meses <= 0 or estricta:
+			continue
+		condicion = ""
+		if grupo_name:
+			condicion = frappe.db.get_value("Grupo Actividad", grupo_name, "condicion_socio") or ""
+		if int(act_cfg.get("es_temporada") or 0) and condicion != "Socio":
+			continue
+		if grupo_name and condicion == "No Socio":
+			continue
+		if not socio_tiene_antiguedad_colonia(socio_name, meses=meses):
+			advertencias.append(
+				{
+					"actividad": actividad_inscripcion,
+					"grupo": grupo_name or "",
+					"meses_requeridos": meses,
+				}
+			)
+	return advertencias
+
+
 def inscribir_actividades_desk(
 	socio_name: str,
 	selecciones: list[dict[str, Any]],
+	*,
+	confirmar_excepcion_antiguedad: bool = False,
 ) -> dict[str, Any]:
 	"""Inscripción manual desde Desk (Secretaría). Activa si estaba pendiente."""
 	from club_management.members.services.socio_operaciones_secretaria import (
@@ -379,6 +439,14 @@ def inscribir_actividades_desk(
 	for sel in selecciones:
 		_validate_seleccion_inscripcion_desk(sel)
 
+	advertencias = evaluar_excepciones_antiguedad(socio_name, selecciones)
+	if advertencias and not confirmar_excepcion_antiguedad:
+		return {
+			"status": "requiere_confirmacion_antiguedad",
+			"socio": socio_name,
+			"advertencias": advertencias,
+		}
+
 	estado = frappe.db.get_value(SOCIO_DOCTYPE, socio_name, "estado")
 	activar = estado == ESTADO_SOCIO_PENDIENTE_INSCRIPCION
 	inscritas = inscribir_socio_selecciones(socio_name, selecciones, activar=activar)
@@ -388,6 +456,7 @@ def inscribir_actividades_desk(
 		"actividades": inscritas,
 		"actividad_resumen": actividades_resumen_socio(socio_name),
 		"estado": frappe.db.get_value(SOCIO_DOCTYPE, socio_name, "estado"),
+		"excepcion_antiguedad_registrada": bool(advertencias),
 	}
 
 

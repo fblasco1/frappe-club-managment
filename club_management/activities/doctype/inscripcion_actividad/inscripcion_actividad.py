@@ -5,6 +5,7 @@ from __future__ import annotations
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import now_datetime
 
 from club_management.activities.permissions import assert_inscripcion_socio_matches_session
 
@@ -140,14 +141,27 @@ class InscripcionActividad(Document):
 			).format(self.actividad, meses_antiguedad)
 		if estricta:
 			frappe.throw(msg, frappe.ValidationError)
-		frappe.msgprint(
-			_(
-				"Aviso de antigüedad: el socio no alcanza los {0} meses sugeridos para {1}. "
-				"Inscripción permitida por configuración flexible."
-			).format(meses_antiguedad, self.actividad),
-			indicator="orange",
-			alert=True,
-		)
+		detalle = _(
+			"Excepción de antigüedad aprobada por {0}: el socio no alcanza los {1} meses "
+			"requeridos para {2}."
+		).format(frappe.session.user, meses_antiguedad, self.actividad)
+		self.excepcion_antiguedad = 1
+		self.excepcion_antiguedad_por = frappe.session.user
+		self.excepcion_antiguedad_fecha = now_datetime()
+		self.excepcion_antiguedad_detalle = detalle
+
+	def after_insert(self) -> None:
+		if not int(self.excepcion_antiguedad or 0):
+			return
+		detalle = (self.excepcion_antiguedad_detalle or "").strip() or _(
+			"Excepción de antigüedad aprobada por {0} para {1}."
+		).format(self.excepcion_antiguedad_por or frappe.session.user, self.actividad)
+		self.add_comment("Comment", text=detalle)
+		if self.socio and frappe.db.exists("Socio", self.socio):
+			frappe.get_doc("Socio", self.socio).add_comment(
+				"Comment",
+				text=f"[{self.name}] {detalle}",
+			)
 
 	def _validate_actividad_grupo_equipo(self) -> None:
 		actividad = frappe.db.get_value(

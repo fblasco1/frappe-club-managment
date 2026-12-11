@@ -14,12 +14,17 @@ club_management.inscripcion_cascada._bind_grupo_query = function (d, actividad) 
 	if (!field) {
 		return;
 	}
-	field.get_query = () => {
-		if (!actividad) {
+	const query_fn = () => {
+		const act = actividad || d.get_value("actividad");
+		if (!act) {
 			return { filters: { name: ["in", []] } };
 		}
-		return { filters: { actividad, habilitada: 1 } };
+		return { filters: { actividad: act, habilitada: 1 } };
 	};
+	field.get_query = query_fn;
+	if (field.df) {
+		field.df.get_query = query_fn;
+	}
 };
 
 club_management.inscripcion_cascada._bind_equipo_query = function (d, grupo) {
@@ -27,12 +32,17 @@ club_management.inscripcion_cascada._bind_equipo_query = function (d, grupo) {
 	if (!field) {
 		return;
 	}
-	field.get_query = () => {
-		if (!grupo) {
+	const query_fn = () => {
+		const grp = grupo || d.get_value("grupo");
+		if (!grp) {
 			return { filters: { name: ["in", []] } };
 		}
-		return { filters: { grupo_actividad: grupo, habilitada: 1 } };
+		return { filters: { grupo_actividad: grp, habilitada: 1 } };
 	};
+	field.get_query = query_fn;
+	if (field.df) {
+		field.df.get_query = query_fn;
+	}
 };
 
 club_management.inscripcion_cascada._selection_from_values = function (vals) {

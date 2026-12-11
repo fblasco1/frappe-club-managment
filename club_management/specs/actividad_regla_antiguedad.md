@@ -29,13 +29,19 @@ Then la `Inscripcion Actividad` queda `Activa` sin error.
 
 ---
 
-## Scenario: regla de antigüedad flexible (Secretaría decide)
+## Scenario: regla de antigüedad flexible (Secretaría decide con confirmación y auditoría)
 
 Given una `Actividad` con `meses_antiguedad_socio = 6` y `antiguedad_socio_estricta = 0`
 And un socio con `fecha_alta` hace 2 meses
-When Secretaría lo inscribe en un grupo `Socio`
-Then la `Inscripcion Actividad` queda `Activa` (no bloquea)
-And se muestra un aviso informativo indicando que no cumple la antigüedad sugerida.
+When Secretaría pulsa **Confirmar inscripción** sin confirmación previa (`confirmar_excepcion_antiguedad = 0`)
+Then el endpoint devuelve `status = "requiere_confirmacion_antiguedad"` con el detalle de meses requeridos
+And no se crea todavía la `Inscripcion Actividad`
+And el Desk muestra un diálogo de confirmación (`frappe.confirm`) preguntando si está seguro.
+
+When Secretaría confirma la excepción (`confirmar_excepcion_antiguedad = 1`)
+Then la `Inscripcion Actividad` queda `Activa`
+And quedan registrados `excepcion_antiguedad = 1`, `excepcion_antiguedad_por`, `excepcion_antiguedad_fecha` y `excepcion_antiguedad_detalle`
+And se agrega un comentario de auditoría en el timeline de `Inscripcion Actividad` y de `Socio`.
 
 ---
 

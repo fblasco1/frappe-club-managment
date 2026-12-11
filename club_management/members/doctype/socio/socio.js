@@ -470,6 +470,12 @@ club_management_socio_desk.dialog_inscripcion = function (frm) {
 				fieldtype: "Link",
 				label: __("Grupo / tira"),
 				options: "Grupo Actividad",
+				get_query: () => {
+					const actividad = d.get_value("actividad");
+					return actividad
+						? { filters: { actividad, habilitada: 1 } }
+						: { filters: { name: ["in", []] } };
+				},
 				onchange: () => club_management.inscripcion_cascada.load_equipos_dialog(d),
 			},
 			{
@@ -477,6 +483,12 @@ club_management_socio_desk.dialog_inscripcion = function (frm) {
 				fieldtype: "Link",
 				label: __("Equipo / categoría"),
 				options: "Equipo Actividad",
+				get_query: () => {
+					const grupo = d.get_value("grupo");
+					return grupo
+						? { filters: { grupo_actividad: grupo, habilitada: 1 } }
+						: { filters: { name: ["in", []] } };
+				},
 			},
 			{
 				fieldname: "selecciones_json",
@@ -491,21 +503,51 @@ club_management_socio_desk.dialog_inscripcion = function (frm) {
 			club_management.inscripcion_cascada
 				.collect_selecciones_dialog(d)
 				.then((selecciones) => {
-					frappe.call({
-						method: "club_management.members.api.socio_operaciones_desk.inscribir_actividades",
-						args: { socio: frm.doc.name, selecciones: JSON.stringify(selecciones) },
-						freeze: true,
-						callback(r) {
-							if (!r.exc) {
+					const ejecutar = (confirmar_excepcion) => {
+						frappe.call({
+							method: "club_management.members.api.socio_operaciones_desk.inscribir_actividades",
+							args: {
+								socio: frm.doc.name,
+								selecciones: JSON.stringify(selecciones),
+								confirmar_excepcion_antiguedad: confirmar_excepcion ? 1 : 0,
+							},
+							freeze: true,
+							callback(r) {
+								if (r.exc) return;
+								const msg = r.message || {};
+								if (msg.status === "requiere_confirmacion_antiguedad") {
+									const advs = msg.advertencias || [];
+									const detalle = advs
+										.map((a) => {
+											const act = frappe.utils.escape_html(a.actividad || "");
+											const meses = cint(a.meses_requeridos);
+											return __(
+												"<li><b>{0}</b>: requiere {1} meses de antigüedad</li>",
+												[act, meses]
+											);
+										})
+										.join("");
+									frappe.confirm(
+										__(
+											"<p>El socio no cumple con la antigüedad requerida:</p><ul>{0}</ul><p>¿Estás seguro de que querés confirmar la inscripción?</p>",
+											[detalle]
+										),
+										() => ejecutar(true)
+									);
+									return;
+								}
 								d.hide();
 								frm.reload_doc();
 								frappe.show_alert({
-									message: __("Inscripción registrada"),
+									message: msg.excepcion_antiguedad_registrada
+										? __("Inscripción registrada (excepción de antigüedad auditada)")
+										: __("Inscripción registrada"),
 									indicator: "green",
 								});
-							}
-						},
-					});
+							},
+						});
+					};
+					ejecutar(false);
 				})
 				.catch(() => {});
 		},
