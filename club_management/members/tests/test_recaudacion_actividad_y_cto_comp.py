@@ -399,3 +399,17 @@ class TestSegmentacionActividadDashboardYReporte(MembersTestCase):
 		hijos = [r for r in report_rows if r.get("indent") == 1]
 		self.assertTrue(any("Arancel Grupo A" in r["concepto_informe"] for r in hijos))
 		self.assertTrue(any("CTO COMP DEPORTE TIRA A" in r["concepto_informe"] for r in hijos))
+
+		# Selección múltiple de Tipo (agrupacion) y Medio de pago
+		frappe.set_user(self._secretaria)
+		try:
+			multi_tipo = get_informe_recaudacion_por_concepto(
+				{**base, "agrupacion": ["Cuota", "CTO COMP"], "medio_pago": ["Cash"]}
+			)
+		finally:
+			frappe.set_user("Administrator")
+		self.assertAlmostEqual(flt(multi_tipo["total"]), 2500.0)
+		self.assertEqual(
+			{row["concepto"] for row in multi_tipo["por_concepto"]},
+			{"CUOTA SOCIAL ACTIVO", "CTO COMP DEPORTE TIRA A"},
+		)

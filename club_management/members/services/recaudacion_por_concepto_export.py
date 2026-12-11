@@ -47,9 +47,9 @@ def filters_for_export(filters: dict[str, Any] | str | None) -> dict[str, Any]:
 		"fecha_desde": fecha_desde,
 		"fecha_hasta": fecha_hasta,
 		"periodo_cobro": (raw.get("periodo_cobro") or "").strip(),
-		"agrupacion": (raw.get("agrupacion") or "").strip(),
+		"agrupacion": parse_actividades_filtro(raw.get("agrupacion")),
 		"solo_cuotas_sociales": bool(raw.get("solo_cuotas_sociales")),
-		"medio_pago": (raw.get("medio_pago") or "").strip(),
+		"medio_pago": parse_actividades_filtro(raw.get("medio_pago")),
 		"actividades": parse_actividades_filtro(raw.get("actividades")),
 		"grupos": parse_actividades_filtro(raw.get("grupos")),
 	}

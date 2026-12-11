@@ -407,3 +407,110 @@ body.club-portal-theme .list-row-head {
 	width: 100%;
 	border-radius: var(--club-radius);
 }
+
+/* Query Reports Desk: barra de filtros y desplegables MultiSelectList */
+body.club-portal-theme #page-query-report .page-form,
+body.club-portal-theme .query-report .page-form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 0.65rem 0.85rem;
+	padding: 0.85rem 1rem;
+	margin-bottom: 0.85rem;
+	background: #fff;
+	border: 1px solid var(--border-color);
+	border-radius: var(--club-radius);
+	box-shadow: var(--club-shadow);
+	overflow: visible !important;
+	position: relative;
+	z-index: 20;
+}
+
+body.club-portal-theme #page-query-report .page-form .form-group,
+body.club-portal-theme .query-report .page-form .form-group {
+	padding: 0 !important;
+	margin: 0 !important;
+	min-width: 11.5rem;
+	max-width: 16rem;
+	flex: 0 1 auto;
+}
+
+body.club-portal-theme #page-query-report .page-form .multiselect-list .form-control,
+body.club-portal-theme .query-report .page-form .multiselect-list .form-control {
+	min-height: 2rem;
+	height: auto;
+	display: flex;
+	align-items: center;
+	padding: 0.25rem 0.6rem;
+}
+
+body.club-portal-theme .multiselect-list.dropdown {
+	position: relative;
+}
+
+body.club-portal-theme .multiselect-list .dropdown-menu {
+	min-width: 17.5rem;
+	max-width: 22rem;
+	padding: 0.55rem !important;
+	margin-top: 4px;
+	background: #fff !important;
+	border: 1px solid var(--border-color) !important;
+	border-radius: var(--club-radius) !important;
+	box-shadow: var(--club-shadow-lg) !important;
+	z-index: 1060 !important;
+	overflow: visible !important;
+}
+
+body.club-portal-theme .multiselect-list .dropdown-menu .dropdown-input-wrapper {
+	padding: 0 0 0.45rem !important;
+	margin: 0 !important;
+	background: transparent !important;
+}
+
+body.club-portal-theme .multiselect-list .dropdown-menu .dropdown-input-wrapper:hover {
+	background: transparent !important;
+}
+
+body.club-portal-theme .multiselect-list .dropdown-menu .selectable-items {
+	max-height: 14rem;
+	overflow-y: auto;
+	margin: 0 0 0.45rem;
+	padding: 0.15rem 0;
+}
+
+body.club-portal-theme .multiselect-list .dropdown-menu .selectable-item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	padding: 0.35rem 0.5rem;
+	border-radius: 6px;
+	cursor: pointer;
+}
+
+body.club-portal-theme .multiselect-list .dropdown-menu > li.d-flex {
+	position: relative;
+	z-index: 2;
+	width: 100%;
+	justify-content: flex-end !important;
+	flex-wrap: nowrap;
+	padding: 0.5rem 0 0 !important;
+	margin: 0 !important;
+	border-top: 1px solid var(--border-color);
+	background: #fff !important;
+	gap: 0.45rem;
+}
+
+body.club-portal-theme .multiselect-list .dropdown-menu > li.d-flex:hover {
+	background: #fff !important;
+	color: inherit !important;
+}
+
+body.club-portal-theme .multiselect-list .dropdown-menu .select-all-options,
+body.club-portal-theme .multiselect-list .dropdown-menu .clear-selections {
+	margin: 0 !important;
+	padding: 0.25rem 0.65rem;
+	border-radius: 6px;
+	font-weight: 600;
+	line-height: 1.3;
+}

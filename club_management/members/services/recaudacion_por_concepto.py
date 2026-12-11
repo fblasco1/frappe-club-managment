@@ -51,16 +51,19 @@ def _parse_filters(filters: dict[str, Any] | None) -> dict[str, Any]:
 	fecha_hasta = getdate(raw.get("fecha_hasta") or today())
 	if fecha_hasta < fecha_desde:
 		fecha_desde, fecha_hasta = fecha_hasta, fecha_desde
-	agrupacion = (raw.get("agrupacion") or "").strip()
-	if agrupacion and agrupacion not in _AGRUPACIONES_VALIDAS:
-		agrupacion = ""
+	agrupaciones = [
+		val for val in parse_actividades_filtro(raw.get("agrupacion")) if val in _AGRUPACIONES_VALIDAS
+	]
+	medios_pago = parse_actividades_filtro(raw.get("medio_pago"))
 	return {
 		"fecha_desde": fecha_desde,
 		"fecha_hasta": fecha_hasta,
 		"periodo_cobro": (raw.get("periodo_cobro") or "").strip(),
-		"agrupacion": agrupacion,
+		"agrupacion": agrupaciones[0] if len(agrupaciones) == 1 else "",
+		"agrupaciones": agrupaciones,
 		"solo_cuotas_sociales": bool(raw.get("solo_cuotas_sociales")),
-		"medio_pago": (raw.get("medio_pago") or "").strip(),
+		"medio_pago": medios_pago[0] if len(medios_pago) == 1 else "",
+		"medios_pago": medios_pago,
 		"actividades": parse_actividades_filtro(raw.get("actividades")),
 		"grupos": parse_actividades_filtro(raw.get("grupos")),
 	}
@@ -258,12 +261,17 @@ def _grupo_de_linea(
 def _linea_pasa_filtros(
 	concepto: str,
 	*,
-	agrupacion: str,
-	solo_cuotas_sociales: bool,
+	agrupacion: str = "",
+	agrupaciones: list[str] | None = None,
+	solo_cuotas_sociales: bool = False,
 ) -> bool:
-	if solo_cuotas_sociales and agrupacion_tipo_concepto(concepto) != "Cuota":
+	tipo = agrupacion_tipo_concepto(concepto)
+	if solo_cuotas_sociales and tipo != "Cuota":
 		return False
-	if agrupacion and agrupacion_tipo_concepto(concepto) != agrupacion:
+	if agrupaciones:
+		if tipo not in agrupaciones:
+			return False
+	elif agrupacion and tipo != agrupacion:
 		return False
 	return True
 
@@ -285,8 +293,8 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 		"payment_type": "Receive",
 		"posting_date": ["between", [fecha_desde, fecha_hasta]],
 	}
-	if parsed["medio_pago"]:
-		pe_filters["mode_of_payment"] = parsed["medio_pago"]
+	if parsed["medios_pago"]:
+		pe_filters["mode_of_payment"] = ["in", parsed["medios_pago"]]
 
 	pe_rows = frappe.get_all(
 		"Payment Entry",
@@ -429,6 +437,7 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 				if not _linea_pasa_filtros(
 					concepto,
 					agrupacion=parsed["agrupacion"],
+					agrupaciones=parsed["agrupaciones"],
 					solo_cuotas_sociales=parsed["solo_cuotas_sociales"],
 				):
 					return

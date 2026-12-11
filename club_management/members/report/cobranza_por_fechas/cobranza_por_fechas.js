@@ -36,20 +36,32 @@ frappe.query_reports["Cobranza por fechas"] = {
 		{
 			fieldname: "agrupacion",
 			label: __("Tipo"),
-			fieldtype: "Select",
-			options: "\nCuota\nArancel\nCTO COMP\nFederativa\nOtro",
+			fieldtype: "MultiSelectList",
+			get_data() {
+				return [
+					{ value: "Cuota", description: __("Cuotas sociales") },
+					{ value: "Arancel", description: __("Aranceles de actividades") },
+					{ value: "CTO COMP", description: __("Cuotas complementarias") },
+					{ value: "Federativa", description: __("Cuotas federativas") },
+					{ value: "Otro", description: __("Otros conceptos") },
+				];
+			},
 		},
 		{
 			fieldname: "solo_cuotas_sociales",
 			label: __("Solo cuotas sociales"),
 			fieldtype: "Check",
 			default: 0,
+			hidden: 1,
 		},
 		{
 			fieldname: "medio_pago",
-			label: __("Medio de pago"),
-			fieldtype: "Link",
+			label: __("Medios de pago"),
+			fieldtype: "MultiSelectList",
 			options: "Mode of Payment",
+			get_data(txt) {
+				return frappe.db.get_link_options("Mode of Payment", txt);
+			},
 		},
 		{
 			fieldname: "actividades",
@@ -82,6 +94,9 @@ frappe.query_reports["Cobranza por fechas"] = {
 		return formatted;
 	},
 	onload(report) {
+		report.page.wrapper
+			.find(".multiselect-list .select-all-options")
+			.text(__("Todas"));
 		report.page.add_inner_button(__("Exportar Excel"), () => {
 			export_cobranza_por_fechas(report, "Excel");
 		});
