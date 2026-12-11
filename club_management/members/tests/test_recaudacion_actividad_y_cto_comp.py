@@ -465,3 +465,59 @@ class TestSegmentacionActividadDashboardYReporte(MembersTestCase):
 		self.assertAlmostEqual(flt(por_grp["total"]), 90000.0)
 		self.assertAlmostEqual(flt(dash["total"]["recaudado"]), 90000.0)
 		self.assertAlmostEqual(flt(dash["aranceles"]["recaudado"]), 90000.0)
+
+	def test_gimnasio_discrimina_socio_no_socio_hora_y_quincena(self) -> None:
+		from club_management.activities.data.otras_actividades_aranceles_icdpe import (
+			ITEM_GYM_ENTRENAMIENTO_HORA_NO_SOCIO,
+			ITEM_GYM_QUINCENA_NO_SOCIO,
+		)
+
+		socio = insert_socio(dni="99550040", email="gym.pases@example.com", categoria="Activo")
+		cambiar_estado(socio.name, "Activo", motivo="Test gym pases")
+		self._ensure_actividad("Gimnasio Fitness", item="ICDPE-GYM-PASE-LIBRE-SOCIO")
+		item_hora = self._ensure_item(
+			ITEM_GYM_ENTRENAMIENTO_HORA_NO_SOCIO,
+			5000,
+			item_name="GIMNASIO FITNESS - ENTRENAMIENTO POR HORA NO SOCIO",
+		)
+		item_quincena = self._ensure_item(
+			ITEM_GYM_QUINCENA_NO_SOCIO,
+			31000,
+			item_name="GIMNASIO FITNESS - QUINCENA NO SOCIO",
+		)
+		si_hora = self._crear_si(
+			socio.name,
+			item_hora,
+			5000,
+			description="Entrenamiento por hora gimnasio (07/2019)",
+		)
+		si_quincena = self._crear_si(
+			socio.name,
+			item_quincena,
+			31000,
+			description="Quincena gimnasio (07/2019)",
+		)
+		sync_saldo_deuda_socio(socio.name)
+
+		frappe.set_user(self._secretaria)
+		try:
+			for si in (si_hora, si_quincena):
+				registrar_cobro_manual(socio.name, si, mode_of_payment="Cash", posting_date=self._REF_DATE)
+			informe = get_informe_recaudacion_por_concepto(
+				{
+					"fecha_desde": self._DESDE,
+					"fecha_hasta": self._HASTA,
+					"actividades": ["Gimnasio Fitness"],
+				}
+			)
+		finally:
+			frappe.set_user("Administrator")
+
+		self.assertAlmostEqual(flt(informe["total"]), 36000.0)
+		by_concepto = {r["concepto"]: flt(r["total"]) for r in informe["por_concepto"]}
+		self.assertAlmostEqual(
+			by_concepto.get("GIMNASIO FITNESS - ENTRENAMIENTO POR HORA NO SOCIO", 0), 5000.0
+		)
+		self.assertAlmostEqual(
+			by_concepto.get("GIMNASIO FITNESS - QUINCENA NO SOCIO", 0), 31000.0
+		)

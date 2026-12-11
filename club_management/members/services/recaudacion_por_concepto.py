@@ -233,6 +233,14 @@ def _catalogo_actividades() -> dict[str, Any]:
 		if row.grupo_actividad:
 			_vincular_grupo(row.titulo_cuota_complementaria, row.grupo_actividad, contenido=True)
 
+	# Pases únicos de Gimnasio Fitness (quincena, entrenamiento por hora, personalizado)
+	# no están en Actividad.item ni Grupo Actividad.item: vincularlos desde GYM_ITEM_CODES.
+	from club_management.activities.data.otras_actividades_aranceles_icdpe import GYM_ITEM_CODES
+
+	if frappe.db.exists("Actividad", "Gimnasio Fitness"):
+		for gym_code in GYM_ITEM_CODES:
+			items.setdefault(gym_code, "Gimnasio Fitness")
+
 	if items:
 		for it in frappe.get_all(
 			"Item",
