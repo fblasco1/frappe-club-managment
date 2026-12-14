@@ -106,3 +106,16 @@ class TestConceptoInformeLabel(MembersTestCase):
 
 	def test_agrupacion_tipo_arancel(self) -> None:
 		self.assertEqual(agrupacion_tipo_concepto("Adicional Basquet Escuelita"), "Arancel")
+
+	def test_agrupacion_tipo_colonia_y_gimnasio_son_arancel(self) -> None:
+		self.assertEqual(
+			agrupacion_tipo_concepto(
+				"COLONIA DE VERANO 2026-2027 - DICIEMBRE 2026 - JORNADA COMPLETA - SOCIO - SEM3"
+			),
+			"Arancel",
+		)
+		self.assertEqual(
+			agrupacion_tipo_concepto("GIMNASIO FITNESS - QUINCENA NO SOCIO"),
+			"Arancel",
+		)
+		self.assertEqual(agrupacion_tipo_concepto("Recargo por mora"), "Otro")

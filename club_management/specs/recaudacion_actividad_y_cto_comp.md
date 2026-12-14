@@ -72,6 +72,17 @@ And el MultiSelect **Tipo** agrupa las opciones en el desplegable:
   - **Cargos no asociados a actividad**: `Cuota`, `Otro` (cuotas sociales / mora / otros)
 And el filtro **Actividades** aclara: con Tipo vacío se suman también cuotas y otros; para ver solo la actividad, elegir Tipo Arancel/CTO COMP/Federativa.
 
+### Scenario: Paquetes de Colonia (temporada) son Arancel de actividad
+
+Given un cobro del ítem/paquete
+  `"COLONIA DE VERANO 2026-2027 - DICIEMBRE 2026 - JORNADA COMPLETA - SOCIO - SEM3"`
+  vinculado a la Actividad de temporada `Colonia de Verano 2026-2027`
+When se calcula `agrupacion_tipo_concepto` sobre esa etiqueta
+Then el tipo es `Arancel` (no `Otro`)
+And al filtrar **Cobranza por fechas** con `agrupacion=["Arancel"]` la línea se incluye
+And en los totales por actividad figura bajo `Colonia de Verano 2026-2027`, no bajo `Otros conceptos`.
+And análogamente los pases `GIMNASIO FITNESS - …` se tipifican como `Arancel`.
+
 ### Scenario: Totales agrupados por actividad en estructura colapsable
 
 Given cobros imputados de múltiples conceptos pertenecientes a `Basquet`, `Voley` y `Cuota Social`

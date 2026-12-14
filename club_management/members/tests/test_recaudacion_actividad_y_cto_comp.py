@@ -522,6 +522,47 @@ class TestSegmentacionActividadDashboardYReporte(MembersTestCase):
 		self.assertAlmostEqual(flt(dash["total"]["recaudado"]), 90000.0)
 		self.assertAlmostEqual(flt(dash["aranceles"]["recaudado"]), 90000.0)
 
+		# Colonia es Arancel de actividad (no "Otro"): aparece con filtro Tipo=Arancel
+		# y en totales bajo la Actividad, no en "Otros conceptos".
+		from club_management.members.services.concepto_informe_label import agrupacion_tipo_concepto
+
+		self.assertEqual(
+			agrupacion_tipo_concepto(
+				"COLONIA TEST TEMP 2026-2027 - DICIEMBRE 2026 - JORNADA COMPLETA - NO SOCIO - SEM3"
+			),
+			"Arancel",
+		)
+		frappe.set_user(self._secretaria)
+		try:
+			solo_arancel = get_informe_recaudacion_por_concepto(
+				{
+					"fecha_desde": self._DESDE,
+					"fecha_hasta": self._HASTA,
+					"agrupacion": ["Arancel"],
+				}
+			)
+			report_rows = get_recaudacion_por_concepto_report_data(
+				{"fecha_desde": self._DESDE, "fecha_hasta": self._HASTA}
+			)
+		finally:
+			frappe.set_user("Administrator")
+		self.assertAlmostEqual(flt(solo_arancel["total"]), 90000.0)
+		self.assertTrue(
+			any(
+				r.get("actividad") == act_titulo and flt(r.get("paid_amount")) == 90000.0
+				for r in solo_arancel["lineas"]
+			)
+		)
+		padres = {r["concepto_informe"]: r for r in report_rows if r.get("is_total_group")}
+		self.assertIn(act_titulo, padres)
+		self.assertAlmostEqual(flt(padres[act_titulo]["paid_amount"]), 90000.0)
+		self.assertFalse(
+			any(
+				"COLONIA" in (r.get("concepto_informe") or "").upper() and not (r.get("actividad") or "")
+				for r in solo_arancel["lineas"]
+			)
+		)
+
 	def test_gimnasio_discrimina_socio_no_socio_hora_y_quincena(self) -> None:
 		from club_management.activities.data.otras_actividades_aranceles_icdpe import (
 			ITEM_GYM_ENTRENAMIENTO_HORA_NO_SOCIO,

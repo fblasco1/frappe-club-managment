@@ -179,6 +179,9 @@ def agrupacion_tipo_concepto(etiqueta: str | None) -> str:
 		return "Otro"
 	if text.startswith("ADICIONAL") or text.startswith("ARANCEL") or "BOXEO" in text:
 		return "Arancel"
+	# Paquetes de temporada / pases de actividad ("{ACTIVIDAD} - …"), no son "Otro".
+	if text.startswith("COLONIA") or text.startswith("GIMNASIO"):
+		return "Arancel"
 	return "Otro"
 
 

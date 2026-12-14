@@ -301,14 +301,23 @@ def _grupo_de_linea(
 	return mejor
 
 
+def _tipo_concepto_para_filtro(concepto: str, actividad: str | None = None) -> str:
+	"""Tipo de filtro; si el concepto está vinculado a una Actividad, no cae en Otro."""
+	tipo = agrupacion_tipo_concepto(concepto)
+	if tipo == "Otro" and actividad:
+		return "Arancel"
+	return tipo
+
+
 def _linea_pasa_filtros(
 	concepto: str,
 	*,
 	agrupacion: str = "",
 	agrupaciones: list[str] | None = None,
 	solo_cuotas_sociales: bool = False,
+	actividad: str | None = None,
 ) -> bool:
-	tipo = agrupacion_tipo_concepto(concepto)
+	tipo = _tipo_concepto_para_filtro(concepto, actividad)
 	if solo_cuotas_sociales and tipo != "Cuota":
 		return False
 	if agrupaciones:
@@ -485,14 +494,15 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 			inv_lineas = lineas_by_inv.get(ref.reference_name) or []
 
 			def _append(concepto: str, amount: float, *, item_code: str | None = None) -> None:
+				actividad = _actividad_de_linea(item_code, concepto, catalogo_actividades)
 				if not _linea_pasa_filtros(
 					concepto,
 					agrupacion=parsed["agrupacion"],
 					agrupaciones=parsed["agrupaciones"],
 					solo_cuotas_sociales=parsed["solo_cuotas_sociales"],
+					actividad=actividad,
 				):
 					return
-				actividad = _actividad_de_linea(item_code, concepto, catalogo_actividades)
 				# Sin actividad (cuotas/mora/otros): las controla Tipo (Cuota/Otro o Tipo vacío).
 				# Con Actividades filtradas, solo se excluyen líneas de otras actividades.
 				if seleccion_actividades and actividad and actividad not in seleccion_actividades:
