@@ -75,9 +75,12 @@ frappe.query_reports["Cobranza por fechas"] = {
 		{
 			fieldname: "incluir_sin_actividad",
 			label: __("Incluir sin actividad"),
-			fieldtype: "Check",
-			default: 1,
-			description: __("Cuotas sociales y otros conceptos sin actividad (ej. total sin Colonia)"),
+			fieldtype: "Select",
+			options: ["Sí", "No"].join("\n"),
+			default: "Sí",
+			description: __(
+				"Cuotas sociales y otros sin actividad. Elegí No para ver solo las actividades filtradas."
+			),
 		},
 		{
 			fieldname: "grupos",

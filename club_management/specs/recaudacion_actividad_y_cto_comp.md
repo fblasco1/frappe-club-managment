@@ -63,7 +63,8 @@ When Secretaría ejecuta **Cobranza por fechas** con `actividades=["Basquet"]` (
 Then el total incluye Cuota social + Basquet + Otros, y **excluye** Colonia
 And el informe permite apagar `incluir_sin_actividad=False` para quedarse solo con las actividades seleccionadas (sin cuotas / otros).
 
-And en la UI del reporte hay un Check `Incluir sin actividad` (default tildado) junto al MultiSelect de Actividades.
+And en la UI del reporte hay un Select `Incluir sin actividad` con opciones `Sí` / `No` (default `Sí`) junto al MultiSelect de Actividades.
+And el valor `No` se envía siempre al backend (Query Report de Frappe omite Checks en `0`, por eso no se usa Check para este filtro).
 
 ### Scenario: Totales agrupados por actividad en estructura colapsable
 

@@ -63,9 +63,10 @@ frappe.query_reports["Recaudacion por concepto"] = {
 		{
 			fieldname: "incluir_sin_actividad",
 			label: __("Incluir sin actividad"),
-			fieldtype: "Check",
-			default: 1,
-			description: __("Cuotas sociales y otros conceptos sin actividad"),
+			fieldtype: "Select",
+			options: ["Sí", "No"].join("\n"),
+			default: "Sí",
+			description: __("Cuotas sociales y otros sin actividad. Usar No para ver solo las actividades filtradas."),
 		},
 	],
 	onload(report) {

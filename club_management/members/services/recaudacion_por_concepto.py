@@ -72,7 +72,7 @@ def _parse_filters(filters: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def _parse_bool_flag(raw: Any, *, default: bool = True) -> bool:
-	"""Normaliza Check / bool / '0'|'1' de filtros Desk."""
+	"""Normaliza Check / Select Sí|No / bool / '0'|'1' de filtros Desk."""
 	if raw is None or raw == "":
 		return default
 	if isinstance(raw, bool):
@@ -80,9 +80,10 @@ def _parse_bool_flag(raw: Any, *, default: bool = True) -> bool:
 	if isinstance(raw, (int, float)):
 		return bool(raw)
 	text = str(raw).strip().lower()
-	if text in ("0", "false", "no", "off"):
+	# Query Report omite Check=0; el filtro UI usa Select "Sí"/"No" (ambos truthy).
+	if text in ("0", "false", "no", "off", "n"):
 		return False
-	if text in ("1", "true", "yes", "si", "on"):
+	if text in ("1", "true", "yes", "si", "sí", "on", "s"):
 		return True
 	return default
 

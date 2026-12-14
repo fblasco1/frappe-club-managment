@@ -414,6 +414,31 @@ class TestSegmentacionActividadDashboardYReporte(MembersTestCase):
 			{"CUOTA SOCIAL ACTIVO", "CTO COMP DEPORTE TIRA A"},
 		)
 
+	def test_parse_incluir_sin_actividad_acepta_select_si_no(self) -> None:
+		"""Query Report omite Check=0; el Select envía 'Sí'/'No' y debe parsearse bien."""
+		from club_management.members.services.recaudacion_por_concepto import _parse_filters
+
+		con_no = _parse_filters(
+			{
+				"fecha_desde": "2026-12-01",
+				"fecha_hasta": "2026-12-14",
+				"actividades": ["Colonia de Verano 2026-2027"],
+				"incluir_sin_actividad": "No",
+			}
+		)
+		self.assertFalse(con_no["incluir_sin_actividad"])
+		con_si = _parse_filters(
+			{
+				"fecha_desde": "2026-12-01",
+				"fecha_hasta": "2026-12-14",
+				"incluir_sin_actividad": "Sí",
+			}
+		)
+		self.assertTrue(con_si["incluir_sin_actividad"])
+		# Si el cliente omite el campo (legado Check=0), default conserva cuotas/otros.
+		omitido = _parse_filters({"fecha_desde": "2026-12-01", "fecha_hasta": "2026-12-14"})
+		self.assertTrue(omitido["incluir_sin_actividad"])
+
 	def test_filtro_actividades_conserva_cuotas_y_otros_por_defecto(self) -> None:
 		"""Sin Colonia = actividades seleccionadas + cuotas/otros (incluir_sin_actividad default)."""
 		socio = insert_socio(dni="99550025", email="rep.sin.colonia@example.com", categoria="Activo")
