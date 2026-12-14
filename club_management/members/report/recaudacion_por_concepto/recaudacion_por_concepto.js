@@ -60,6 +60,13 @@ frappe.query_reports["Recaudacion por concepto"] = {
 				return frappe.db.get_link_options("Actividad", txt);
 			},
 		},
+		{
+			fieldname: "incluir_sin_actividad",
+			label: __("Incluir sin actividad"),
+			fieldtype: "Check",
+			default: 1,
+			description: __("Cuotas sociales y otros conceptos sin actividad"),
+		},
 	],
 	onload(report) {
 		report.page.add_inner_button(__("Exportar Excel"), () => {

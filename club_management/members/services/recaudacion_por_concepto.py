@@ -66,7 +66,25 @@ def _parse_filters(filters: dict[str, Any] | None) -> dict[str, Any]:
 		"medios_pago": medios_pago,
 		"actividades": parse_actividades_filtro(raw.get("actividades")),
 		"grupos": parse_actividades_filtro(raw.get("grupos")),
+		# Por defecto True: filtrar actividades (ej. sin Colonia) conserva cuotas / otros.
+		"incluir_sin_actividad": _parse_bool_flag(raw.get("incluir_sin_actividad"), default=True),
 	}
+
+
+def _parse_bool_flag(raw: Any, *, default: bool = True) -> bool:
+	"""Normaliza Check / bool / '0'|'1' de filtros Desk."""
+	if raw is None or raw == "":
+		return default
+	if isinstance(raw, bool):
+		return raw
+	if isinstance(raw, (int, float)):
+		return bool(raw)
+	text = str(raw).strip().lower()
+	if text in ("0", "false", "no", "off"):
+		return False
+	if text in ("1", "true", "yes", "si", "on"):
+		return True
+	return default
 
 
 def parse_actividades_filtro(raw: Any) -> list[str]:
@@ -103,6 +121,8 @@ def _empty_informe(
 	fecha_hasta: date,
 	actividades: list[str] | None = None,
 	grupos: list[str] | None = None,
+	*,
+	incluir_sin_actividad: bool = True,
 ) -> dict[str, Any]:
 	return {
 		"fecha_desde": str(fecha_desde),
@@ -114,6 +134,7 @@ def _empty_informe(
 		"total": 0.0,
 		"actividades": list(actividades or []),
 		"grupos": list(grupos or []),
+		"incluir_sin_actividad": bool(incluir_sin_actividad),
 	}
 
 
@@ -325,8 +346,17 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 	parsed = _parse_filters(filters)
 	fecha_desde = parsed["fecha_desde"]
 	fecha_hasta = parsed["fecha_hasta"]
+	def _vacio() -> dict[str, Any]:
+		return _empty_informe(
+			fecha_desde,
+			fecha_hasta,
+			parsed["actividades"],
+			parsed["grupos"],
+			incluir_sin_actividad=parsed["incluir_sin_actividad"],
+		)
+
 	if not erpnext_cobranza_disponible():
-		return _empty_informe(fecha_desde, fecha_hasta, parsed["actividades"])
+		return _vacio()
 
 	campo_socio = _campo_socio_en(SALES_INVOICE_DOCTYPE)
 	campo_periodo = _campo_periodo_cobro()
@@ -354,7 +384,7 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 		order_by="posting_date asc, creation asc",
 	)
 	if not pe_rows:
-		return _empty_informe(fecha_desde, fecha_hasta, parsed["actividades"])
+		return _vacio()
 
 	pe_names = [row.name for row in pe_rows]
 	refs = frappe.get_all(
@@ -373,7 +403,7 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 		invoice_names.add(ref.reference_name)
 
 	if not invoice_names:
-		return _empty_informe(fecha_desde, fecha_hasta, parsed["actividades"])
+		return _vacio()
 
 	invoice_fields = ["name", "customer"]
 	if campo_socio:
@@ -393,7 +423,7 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 		invoice_meta[inv.name] = inv
 
 	if not invoice_meta:
-		return _empty_informe(fecha_desde, fecha_hasta, parsed["actividades"])
+		return _vacio()
 
 	lineas_by_inv: dict[str, list[dict[str, Any]]] = {}
 	item_codes: set[str] = set()
@@ -485,8 +515,12 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 				):
 					return
 				actividad = _actividad_de_linea(item_code, concepto, catalogo_actividades)
-				if seleccion_actividades and actividad not in seleccion_actividades:
-					return
+				if seleccion_actividades:
+					if not actividad:
+						if not parsed["incluir_sin_actividad"]:
+							return
+					elif actividad not in seleccion_actividades:
+						return
 				if seleccion_grupos:
 					grupo = _grupo_de_linea(item_code, concepto, catalogo_actividades)
 					if grupo not in seleccion_grupos:
@@ -646,6 +680,7 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 		"total": flt(total),
 		"actividades": list(parsed["actividades"]),
 		"grupos": list(parsed["grupos"]),
+		"incluir_sin_actividad": bool(parsed["incluir_sin_actividad"]),
 	}
 
 

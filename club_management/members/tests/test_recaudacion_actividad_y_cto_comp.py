@@ -414,6 +414,62 @@ class TestSegmentacionActividadDashboardYReporte(MembersTestCase):
 			{"CUOTA SOCIAL ACTIVO", "CTO COMP DEPORTE TIRA A"},
 		)
 
+	def test_filtro_actividades_conserva_cuotas_y_otros_por_defecto(self) -> None:
+		"""Sin Colonia = actividades seleccionadas + cuotas/otros (incluir_sin_actividad default)."""
+		socio = insert_socio(dni="99550025", email="rep.sin.colonia@example.com", categoria="Activo")
+		cambiar_estado(socio.name, "Activo", motivo="Test sin colonia informe")
+
+		item_cuota = self._ensure_item("ICDPE-CUOTA-SINCOL-TEST", 1000, item_name="Cuota Social Activo")
+		item_basquet = self._ensure_item("ARANCEL-BASQ-SINCOL", 2000, item_name="Arancel Basquet SinCol")
+		item_colonia = self._ensure_item("ARANCEL-COL-SINCOL", 5000, item_name="Arancel Colonia SinCol")
+		item_otro = self._ensure_item("ICDPE-OTRO-SINCOL", 300, item_name="Cargo varios SinCol")
+
+		self._ensure_actividad("Basquet SinCol Test", item=item_basquet)
+		self._ensure_actividad("Colonia SinCol Test", item=item_colonia)
+
+		si_cuota = self._crear_si(socio.name, item_cuota, 1000, description="Cuota Social Activo")
+		si_basquet = self._crear_si(socio.name, item_basquet, 2000, description="Arancel Basquet SinCol")
+		si_colonia = self._crear_si(socio.name, item_colonia, 5000, description="Arancel Colonia SinCol")
+		si_otro = self._crear_si(socio.name, item_otro, 300, description="Aporte extraordinario")
+		sync_saldo_deuda_socio(socio.name)
+
+		frappe.set_user(self._secretaria)
+		try:
+			for si in (si_cuota, si_basquet, si_colonia, si_otro):
+				registrar_cobro_manual(socio.name, si, mode_of_payment="Cash", posting_date=self._REF_DATE)
+
+			base = {"fecha_desde": self._DESDE, "fecha_hasta": self._HASTA}
+			completo = get_informe_recaudacion_por_concepto(base)
+			# Destildar Colonia: solo Basquet seleccionado; por defecto conserva cuotas/otros/mora
+			sin_colonia = get_informe_recaudacion_por_concepto(
+				{**base, "actividades": ["Basquet SinCol Test"]}
+			)
+			solo_actividades = get_informe_recaudacion_por_concepto(
+				{
+					**base,
+					"actividades": ["Basquet SinCol Test"],
+					"incluir_sin_actividad": 0,
+				}
+			)
+		finally:
+			frappe.set_user("Administrator")
+
+		# Total sin Colonia = completo − arancel Colonia (5000); incluye cuota, otros y mora si hubo.
+		self.assertAlmostEqual(flt(sin_colonia["total"]), flt(completo["total"]) - 5000.0)
+		conceptos_sin = {row["concepto"] for row in sin_colonia["por_concepto"]}
+		self.assertIn("CUOTA SOCIAL ACTIVO", conceptos_sin)
+		self.assertIn("Arancel Basquet SinCol", conceptos_sin)
+		self.assertIn("Cargo varios SinCol", conceptos_sin)
+		self.assertFalse(any("Colonia" in c for c in conceptos_sin))
+		self.assertGreater(flt(sin_colonia["total"]), 2000.0)
+
+		# Con incluir_sin_actividad=False solo queda Basquet
+		self.assertAlmostEqual(flt(solo_actividades["total"]), 2000.0)
+		self.assertEqual(
+			{row["concepto"] for row in solo_actividades["por_concepto"]},
+			{"Arancel Basquet SinCol"},
+		)
+
 	def test_colonia_temporada_sin_item_en_actividad_se_vincula_por_paquetes(self) -> None:
 		socio = insert_socio(dni="99550030", email="colonia.temp@example.com", categoria="Activo")
 		cambiar_estado(socio.name, "Activo", motivo="Test colonia temporada")

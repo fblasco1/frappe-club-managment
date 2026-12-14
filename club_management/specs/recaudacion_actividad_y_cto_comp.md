@@ -52,6 +52,19 @@ When Secretaría ejecuta el reporte con `grupos=["Grupo A"]`
 Then solo se incluyen las líneas y totales del `Grupo A`
 And se excluyen las líneas del `Grupo B` y la Cuota social.
 
+### Scenario: Filtrar por actividades conserva cuotas sociales y otros (total sin Colonia)
+
+Given cobros imputados a:
+  - Cuota social
+  - Arancel de `Basquet`
+  - Arancel de `Colonia de Verano`
+  - Un concepto "Otro" sin actividad
+When Secretaría ejecuta **Cobranza por fechas** con `actividades=["Basquet"]` (equivalente a destildar Colonia) y `incluir_sin_actividad` en su valor por defecto (`True`)
+Then el total incluye Cuota social + Basquet + Otros, y **excluye** Colonia
+And el informe permite apagar `incluir_sin_actividad=False` para quedarse solo con las actividades seleccionadas (sin cuotas / otros).
+
+And en la UI del reporte hay un Check `Incluir sin actividad` (default tildado) junto al MultiSelect de Actividades.
+
 ### Scenario: Totales agrupados por actividad en estructura colapsable
 
 Given cobros imputados de múltiples conceptos pertenecientes a `Basquet`, `Voley` y `Cuota Social`
