@@ -26,8 +26,8 @@ function tipo_cobranza_options() {
 	return [
 		{
 			value: "Arancel",
-			label: __("Arancel"),
-			description: __("Aranceles de actividades"),
+			label: __("Arancel deportivo"),
+			description: __("Aranceles de actividades (deportes, colonia, gimnasio, etc.)"),
 			group: "actividad",
 		},
 		{

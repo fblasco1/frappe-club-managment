@@ -39,7 +39,7 @@ frappe.query_reports["Recaudacion por concepto"] = {
 			fieldtype: "Select",
 			options: "\nCuota\nArancel\nCTO COMP\nFederativa\nOtro",
 			description: __(
-				"Cuota y Otro = sin actividad. Vacío = todos (incluye cuotas/otros al filtrar actividades)."
+				"Arancel = arancel deportivo de actividades. Cuota y Otro = sin actividad. Vacío = todos."
 			),
 		},
 		{
