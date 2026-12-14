@@ -38,6 +38,9 @@ frappe.query_reports["Recaudacion por concepto"] = {
 			label: __("Tipo"),
 			fieldtype: "Select",
 			options: "\nCuota\nArancel\nCTO COMP\nFederativa\nOtro",
+			description: __(
+				"Cuota y Otro = sin actividad. Vacío = todos (incluye cuotas/otros al filtrar actividades)."
+			),
 		},
 		{
 			fieldname: "solo_cuotas_sociales",
@@ -56,17 +59,12 @@ frappe.query_reports["Recaudacion por concepto"] = {
 			label: __("Actividades"),
 			fieldtype: "MultiSelectList",
 			options: "Actividad",
+			description: __(
+				"Con Tipo vacío también se suman cuotas/otros. Para solo la actividad, elegí Tipo Arancel/CTO COMP."
+			),
 			get_data(txt) {
 				return frappe.db.get_link_options("Actividad", txt);
 			},
-		},
-		{
-			fieldname: "incluir_sin_actividad",
-			label: __("Incluir sin actividad"),
-			fieldtype: "Select",
-			options: ["Sí", "No"].join("\n"),
-			default: "Sí",
-			description: __("Cuotas sociales y otros sin actividad. Usar No para ver solo las actividades filtradas."),
 		},
 	],
 	onload(report) {

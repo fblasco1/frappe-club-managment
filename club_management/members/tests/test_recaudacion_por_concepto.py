@@ -359,15 +359,15 @@ class TestRecaudacionPorConcepto(MembersTestCase):
 				"fecha_hasta": self._HASTA,
 			}
 			todo = get_informe_recaudacion_por_concepto(base)
-			# Solo conceptos de la actividad (sin cuotas/otros): apagar incluir_sin_actividad
+			# Solo conceptos de la actividad: Tipo Arancel + CTO COMP (sin Cuota/Otro)
 			solo_basquet = get_informe_recaudacion_por_concepto(
 				{
 					**base,
 					"actividades": ["Filtro Cobranza Basquet"],
-					"incluir_sin_actividad": 0,
+					"agrupacion": ["Arancel", "CTO COMP"],
 				}
 			)
-			basquet_con_sin_act = get_informe_recaudacion_por_concepto(
+			basquet_tipo_vacio = get_informe_recaudacion_por_concepto(
 				{**base, "actividades": ["Filtro Cobranza Basquet"]}
 			)
 		finally:
@@ -386,12 +386,12 @@ class TestRecaudacionPorConcepto(MembersTestCase):
 		self.assertFalse(any("CUOTA SOCIAL" in concepto for concepto in conceptos))
 		self.assertEqual(solo_basquet["actividades"], ["Filtro Cobranza Basquet"])
 
-		# Default incluir_sin_actividad: conserva cuotas / mora y excluye Voley
-		conceptos_def = {row["concepto_informe"] for row in basquet_con_sin_act["lineas"]}
+		# Tipo vacío + actividad: conserva cuotas / mora y excluye Voley
+		conceptos_def = {row["concepto_informe"] for row in basquet_tipo_vacio["lineas"]}
 		self.assertIn("CUOTA SOCIAL ACTIVO", conceptos_def)
 		self.assertIn("Arancel Filtro Basquet", conceptos_def)
 		self.assertNotIn("Arancel Filtro Voley", conceptos_def)
-		self.assertGreater(flt(basquet_con_sin_act["total"]), 6000.0)
+		self.assertGreater(flt(basquet_tipo_vacio["total"]), 6000.0)
 
 	def _upsert_actividad(self, titulo: str, item: str, cto: str) -> str:
 		if frappe.db.exists("Actividad", titulo):

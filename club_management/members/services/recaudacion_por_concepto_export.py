@@ -52,7 +52,6 @@ def filters_for_export(filters: dict[str, Any] | str | None) -> dict[str, Any]:
 		"medio_pago": parse_actividades_filtro(raw.get("medio_pago")),
 		"actividades": parse_actividades_filtro(raw.get("actividades")),
 		"grupos": parse_actividades_filtro(raw.get("grupos")),
-		"incluir_sin_actividad": raw.get("incluir_sin_actividad", 1),
 	}
 
 
@@ -124,8 +123,6 @@ def build_rendicion_export_context(informe: dict[str, Any]) -> dict[str, Any]:
 	actividades = [str(nombre).strip() for nombre in (informe.get("actividades") or []) if str(nombre).strip()]
 	if actividades:
 		rango_txt = _("{0} | Actividades: {1}").format(rango_txt, ", ".join(actividades))
-		if informe.get("incluir_sin_actividad", True):
-			rango_txt = _("{0} | + sin actividad").format(rango_txt)
 
 	detalle_rows: list[dict[str, Any]] = []
 	for idx, row in enumerate(lineas, start=1):

@@ -66,26 +66,7 @@ def _parse_filters(filters: dict[str, Any] | None) -> dict[str, Any]:
 		"medios_pago": medios_pago,
 		"actividades": parse_actividades_filtro(raw.get("actividades")),
 		"grupos": parse_actividades_filtro(raw.get("grupos")),
-		# Por defecto True: filtrar actividades (ej. sin Colonia) conserva cuotas / otros.
-		"incluir_sin_actividad": _parse_bool_flag(raw.get("incluir_sin_actividad"), default=True),
 	}
-
-
-def _parse_bool_flag(raw: Any, *, default: bool = True) -> bool:
-	"""Normaliza Check / Select Sí|No / bool / '0'|'1' de filtros Desk."""
-	if raw is None or raw == "":
-		return default
-	if isinstance(raw, bool):
-		return raw
-	if isinstance(raw, (int, float)):
-		return bool(raw)
-	text = str(raw).strip().lower()
-	# Query Report omite Check=0; el filtro UI usa Select "Sí"/"No" (ambos truthy).
-	if text in ("0", "false", "no", "off", "n"):
-		return False
-	if text in ("1", "true", "yes", "si", "sí", "on", "s"):
-		return True
-	return default
 
 
 def parse_actividades_filtro(raw: Any) -> list[str]:
@@ -122,8 +103,6 @@ def _empty_informe(
 	fecha_hasta: date,
 	actividades: list[str] | None = None,
 	grupos: list[str] | None = None,
-	*,
-	incluir_sin_actividad: bool = True,
 ) -> dict[str, Any]:
 	return {
 		"fecha_desde": str(fecha_desde),
@@ -135,7 +114,6 @@ def _empty_informe(
 		"total": 0.0,
 		"actividades": list(actividades or []),
 		"grupos": list(grupos or []),
-		"incluir_sin_actividad": bool(incluir_sin_actividad),
 	}
 
 
@@ -353,7 +331,6 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 			fecha_hasta,
 			parsed["actividades"],
 			parsed["grupos"],
-			incluir_sin_actividad=parsed["incluir_sin_actividad"],
 		)
 
 	if not erpnext_cobranza_disponible():
@@ -516,12 +493,10 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 				):
 					return
 				actividad = _actividad_de_linea(item_code, concepto, catalogo_actividades)
-				if seleccion_actividades:
-					if not actividad:
-						if not parsed["incluir_sin_actividad"]:
-							return
-					elif actividad not in seleccion_actividades:
-						return
+				# Sin actividad (cuotas/mora/otros): las controla Tipo (Cuota/Otro o Tipo vacío).
+				# Con Actividades filtradas, solo se excluyen líneas de otras actividades.
+				if seleccion_actividades and actividad and actividad not in seleccion_actividades:
+					return
 				if seleccion_grupos:
 					grupo = _grupo_de_linea(item_code, concepto, catalogo_actividades)
 					if grupo not in seleccion_grupos:
@@ -681,7 +656,6 @@ def get_informe_recaudacion_por_concepto(filters: dict[str, Any] | None = None) 
 		"total": flt(total),
 		"actividades": list(parsed["actividades"]),
 		"grupos": list(parsed["grupos"]),
-		"incluir_sin_actividad": bool(parsed["incluir_sin_actividad"]),
 	}
 
 

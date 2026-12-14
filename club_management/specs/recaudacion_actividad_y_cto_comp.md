@@ -52,19 +52,26 @@ When Secretaría ejecuta el reporte con `grupos=["Grupo A"]`
 Then solo se incluyen las líneas y totales del `Grupo A`
 And se excluyen las líneas del `Grupo B` y la Cuota social.
 
-### Scenario: Filtrar por actividades conserva cuotas sociales y otros (total sin Colonia)
+### Scenario: Filtrar por actividades + Tipo (cuotas/otros viven en Tipo)
 
 Given cobros imputados a:
   - Cuota social
   - Arancel de `Basquet`
   - Arancel de `Colonia de Verano`
-  - Un concepto "Otro" sin actividad
-When Secretaría ejecuta **Cobranza por fechas** con `actividades=["Basquet"]` (equivalente a destildar Colonia) y `incluir_sin_actividad` en su valor por defecto (`True`)
+  - Un concepto "Otro" / mora sin actividad
+When Secretaría ejecuta **Cobranza por fechas** con `actividades=["Basquet"]` y **Tipo vacío**
 Then el total incluye Cuota social + Basquet + Otros, y **excluye** Colonia
-And el informe permite apagar `incluir_sin_actividad=False` para quedarse solo con las actividades seleccionadas (sin cuotas / otros).
+  (Tipo vacío = todos los tipos, incluidas las líneas sin actividad).
 
-And en la UI del reporte hay un Select `Incluir sin actividad` con opciones `Sí` / `No` (default `Sí`) junto al MultiSelect de Actividades.
-And el valor `No` se envía siempre al backend (Query Report de Frappe omite Checks en `0`, por eso no se usa Check para este filtro).
+When ejecuta con `actividades=["Basquet"]` y `agrupacion=["Arancel"]` (o Arancel + CTO COMP, sin Cuota/Otro)
+Then solo quedan líneas de Basquet de esos tipos; se excluyen Cuota social, mora/otros y Colonia.
+
+And en la UI **no** hay un selector aparte `Incluir sin actividad`.
+And el MultiSelect **Tipo** explica en cada opción si es de actividad o sin actividad:
+  - `Cuota` → cuotas sociales (sin actividad)
+  - `Otro` → otros / mora (sin actividad)
+  - `Arancel` / `CTO COMP` / `Federativa` → conceptos de actividades
+And el filtro **Actividades** aclara: con Tipo vacío se suman también cuotas y otros; para ver solo la actividad, elegir Tipo Arancel/CTO COMP/Federativa.
 
 ### Scenario: Totales agrupados por actividad en estructura colapsable
 

@@ -414,33 +414,8 @@ class TestSegmentacionActividadDashboardYReporte(MembersTestCase):
 			{"CUOTA SOCIAL ACTIVO", "CTO COMP DEPORTE TIRA A"},
 		)
 
-	def test_parse_incluir_sin_actividad_acepta_select_si_no(self) -> None:
-		"""Query Report omite Check=0; el Select envía 'Sí'/'No' y debe parsearse bien."""
-		from club_management.members.services.recaudacion_por_concepto import _parse_filters
-
-		con_no = _parse_filters(
-			{
-				"fecha_desde": "2026-12-01",
-				"fecha_hasta": "2026-12-14",
-				"actividades": ["Colonia de Verano 2026-2027"],
-				"incluir_sin_actividad": "No",
-			}
-		)
-		self.assertFalse(con_no["incluir_sin_actividad"])
-		con_si = _parse_filters(
-			{
-				"fecha_desde": "2026-12-01",
-				"fecha_hasta": "2026-12-14",
-				"incluir_sin_actividad": "Sí",
-			}
-		)
-		self.assertTrue(con_si["incluir_sin_actividad"])
-		# Si el cliente omite el campo (legado Check=0), default conserva cuotas/otros.
-		omitido = _parse_filters({"fecha_desde": "2026-12-01", "fecha_hasta": "2026-12-14"})
-		self.assertTrue(omitido["incluir_sin_actividad"])
-
-	def test_filtro_actividades_conserva_cuotas_y_otros_por_defecto(self) -> None:
-		"""Sin Colonia = actividades seleccionadas + cuotas/otros (incluir_sin_actividad default)."""
+	def test_filtro_actividades_y_tipo_controlan_cuotas_y_otros(self) -> None:
+		"""Tipo vacío + actividades = incluye cuotas/otros; Tipo Arancel = solo la actividad."""
 		socio = insert_socio(dni="99550025", email="rep.sin.colonia@example.com", categoria="Activo")
 		cambiar_estado(socio.name, "Activo", motivo="Test sin colonia informe")
 
@@ -465,15 +440,16 @@ class TestSegmentacionActividadDashboardYReporte(MembersTestCase):
 
 			base = {"fecha_desde": self._DESDE, "fecha_hasta": self._HASTA}
 			completo = get_informe_recaudacion_por_concepto(base)
-			# Destildar Colonia: solo Basquet seleccionado; por defecto conserva cuotas/otros/mora
+			# Sin Colonia: Basquet + Tipo vacío → cuotas/otros incluidos
 			sin_colonia = get_informe_recaudacion_por_concepto(
 				{**base, "actividades": ["Basquet SinCol Test"]}
 			)
-			solo_actividades = get_informe_recaudacion_por_concepto(
+			# Solo arancel de Basquet: Tipo Arancel (embebe “sin cuotas/otros” en Tipo)
+			solo_arancel = get_informe_recaudacion_por_concepto(
 				{
 					**base,
 					"actividades": ["Basquet SinCol Test"],
-					"incluir_sin_actividad": 0,
+					"agrupacion": ["Arancel"],
 				}
 			)
 		finally:
@@ -488,10 +464,9 @@ class TestSegmentacionActividadDashboardYReporte(MembersTestCase):
 		self.assertFalse(any("Colonia" in c for c in conceptos_sin))
 		self.assertGreater(flt(sin_colonia["total"]), 2000.0)
 
-		# Con incluir_sin_actividad=False solo queda Basquet
-		self.assertAlmostEqual(flt(solo_actividades["total"]), 2000.0)
+		self.assertAlmostEqual(flt(solo_arancel["total"]), 2000.0)
 		self.assertEqual(
-			{row["concepto"] for row in solo_actividades["por_concepto"]},
+			{row["concepto"] for row in solo_arancel["por_concepto"]},
 			{"Arancel Basquet SinCol"},
 		)
 

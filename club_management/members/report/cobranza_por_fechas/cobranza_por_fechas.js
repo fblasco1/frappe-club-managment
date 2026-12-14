@@ -37,13 +37,31 @@ frappe.query_reports["Cobranza por fechas"] = {
 			fieldname: "agrupacion",
 			label: __("Tipo"),
 			fieldtype: "MultiSelectList",
+			description: __(
+				"Vacío = todos. Cuota y Otro son sin actividad (cuotas/mora); el resto son de actividades."
+			),
 			get_data() {
 				return [
-					{ value: "Cuota", description: __("Cuotas sociales") },
-					{ value: "Arancel", description: __("Aranceles de actividades") },
-					{ value: "CTO COMP", description: __("Cuotas complementarias") },
-					{ value: "Federativa", description: __("Cuotas federativas") },
-					{ value: "Otro", description: __("Otros conceptos") },
+					{
+						value: "Cuota",
+						description: __("Cuotas sociales (sin actividad)"),
+					},
+					{
+						value: "Arancel",
+						description: __("Aranceles de actividades"),
+					},
+					{
+						value: "CTO COMP",
+						description: __("Cuotas complementarias de actividades"),
+					},
+					{
+						value: "Federativa",
+						description: __("Cuotas federativas de actividades"),
+					},
+					{
+						value: "Otro",
+						description: __("Otros / mora (sin actividad)"),
+					},
 				];
 			},
 		},
@@ -68,19 +86,12 @@ frappe.query_reports["Cobranza por fechas"] = {
 			label: __("Actividades"),
 			fieldtype: "MultiSelectList",
 			options: "Actividad",
+			description: __(
+				"Ej. total sin Colonia: elegí el resto de actividades y dejá Tipo vacío (incluye cuotas/otros). Solo Colonia: Colonia + Tipo Arancel."
+			),
 			get_data(txt) {
 				return frappe.db.get_link_options("Actividad", txt);
 			},
-		},
-		{
-			fieldname: "incluir_sin_actividad",
-			label: __("Incluir sin actividad"),
-			fieldtype: "Select",
-			options: ["Sí", "No"].join("\n"),
-			default: "Sí",
-			description: __(
-				"Cuotas sociales y otros sin actividad. Elegí No para ver solo las actividades filtradas."
-			),
 		},
 		{
 			fieldname: "grupos",
