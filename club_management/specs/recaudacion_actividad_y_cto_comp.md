@@ -67,10 +67,9 @@ When ejecuta con `actividades=["Basquet"]` y `agrupacion=["Arancel"]` (o Arancel
 Then solo quedan líneas de Basquet de esos tipos; se excluyen Cuota social, mora/otros y Colonia.
 
 And en la UI **no** hay un selector aparte `Incluir sin actividad`.
-And el MultiSelect **Tipo** explica en cada opción si es de actividad o sin actividad:
-  - `Cuota` → cuotas sociales (sin actividad)
-  - `Otro` → otros / mora (sin actividad)
-  - `Arancel` / `CTO COMP` / `Federativa` → conceptos de actividades
+And el MultiSelect **Tipo** agrupa las opciones en el desplegable:
+  - **Cargos asociados a actividad**: `Arancel`, `CTO COMP`, `Federativa`
+  - **Cargos no asociados a actividad**: `Cuota`, `Otro` (cuotas sociales / mora / otros)
 And el filtro **Actividades** aclara: con Tipo vacío se suman también cuotas y otros; para ver solo la actividad, elegir Tipo Arancel/CTO COMP/Federativa.
 
 ### Scenario: Totales agrupados por actividad en estructura colapsable

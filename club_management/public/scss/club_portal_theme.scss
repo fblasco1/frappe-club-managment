@@ -488,6 +488,26 @@ body.club-portal-theme .multiselect-list .dropdown-menu .selectable-item {
 	cursor: pointer;
 }
 
+body.club-portal-theme .multiselect-list .dropdown-menu .club-multiselect-group {
+	list-style: none;
+	margin: 0.45rem 0 0.2rem;
+	padding: 0.35rem 0.5rem 0.15rem;
+	font-size: 0.72rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+	color: var(--text-muted, #6b7280);
+	pointer-events: none;
+	user-select: none;
+	border-top: 1px solid var(--border-color, #e5e7eb);
+}
+
+body.club-portal-theme .multiselect-list .dropdown-menu .club-multiselect-group:first-child {
+	margin-top: 0;
+	border-top: none;
+	padding-top: 0.15rem;
+}
+
 body.club-portal-theme .multiselect-list .dropdown-menu > li.d-flex {
 	position: relative;
 	z-index: 2;
